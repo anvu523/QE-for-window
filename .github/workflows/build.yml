@@ -1,0 +1,148 @@
+# Build both variants from scratch on a clean Windows machine, run QE's own
+# tests and keep the standalone packages as artifacts.
+name: build
+
+on:
+  push:
+    branches: [main]
+    # A tag "v..." also publishes the two packages as a release.
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.variant }}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [omp, mpi]
+    env:
+      QE_VARIANT: ${{ matrix.variant }}
+      # The runners have 4 logical CPUs. Microsoft MPI processes spin while
+      # they wait, so there are never more processes than CPUs.
+      JOBS: 4
+      TEST_JOBS: ${{ matrix.variant == 'mpi' && '2' || '4' }}
+      MPI_TEST_PROCS: 2
+      TEST_TIMEOUT: 5400
+      # To keep the MPI job well inside the time limit on these small runners
+      # (2 directories at a time), the long EPW directories are left to the
+      # OpenMP job here and to the local runs in docs/TEST_RESULTS.md.
+      TEST_SKIP: ${{ matrix.variant == 'mpi' && 'epw_2D epw_hall epw_mob* epw_pl* epw_qdpt epw_soc epw_super epw_tdbe epw_trev* epw_wfpt' || '' }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out with LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+
+      - name: Install Microsoft MPI
+        if: matrix.variant == 'mpi'
+        uses: mpi4py/setup-mpi@v1
+        with:
+          mpi: msmpi
+
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+
+      - name: Toolchain and libraries
+        run: bash scripts/1_setup_msys2.sh
+
+      - name: QE source and patches
+        run: bash scripts/2_get_source.sh
+
+      - name: Build
+        run: bash scripts/3_build.sh
+
+      - name: Package
+        run: bash scripts/5_package.sh
+
+      - name: Smoke test of the package without MSYS2
+        run: bash scripts/6_smoke_test.sh
+
+      - name: Unit tests and test-suite
+        run: bash scripts/4_test.sh
+
+      - name: Collect logs
+        if: always() && steps.msys2.outcome == 'success'
+        run: |
+          source scripts/env.sh
+          mkdir -p ci-logs
+          cp -r "$TESTS/logs" "$TESTS/summary.txt" ci-logs/ 2>/dev/null || true
+          cp "$BLD/CMakeFiles/CMakeConfigureLog.yaml" ci-logs/ 2>/dev/null || true
+          # output of the tests that failed
+          cd "$TESTS/test-suite" 2>/dev/null || exit 0
+          grep -lE '\*\*FAILED\*\*' "$TESTS"/logs/*.log 2>/dev/null | while read -r log; do
+            d=$(basename "$log" .log); mkdir -p "$GITHUB_WORKSPACE/ci-logs/failed/$d"
+            cp "$d"/test.out.* "$d"/test.err.* "$d"/CRASH "$GITHUB_WORKSPACE/ci-logs/failed/$d/" 2>/dev/null || true
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-${{ matrix.variant }}
+          path: ci-logs
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QE-win64-${{ matrix.variant }}
+          path: dist/QE-*
+          retention-days: 30
+
+  # Only for a tag, and only with packages of both variants that were built
+  # and passed the tests and the smoke test in this run.
+  release:
+    name: release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the packages
+        run: |
+          for v in omp mpi; do
+            gh run download "$GITHUB_RUN_ID" -n "QE-win64-$v" -D "dl/QE-win64-$v"
+          done
+      - name: Zip the packages
+        run: |
+          ver=$(sed -n 's/^QE_VERSION=${QE_VERSION:-\(.*\)}$/\1/p' scripts/env.sh)
+          [ -n "$ver" ] || { echo "::error::no QE_VERSION in scripts/env.sh"; exit 1; }
+          mkdir pkg
+          for v in omp mpi; do
+            name=QE-$ver-win64; [ "$v" = mpi ] && name=$name-mpi
+            # the artifact holds either the package folder or its contents
+            if [ -d "dl/QE-win64-$v/bin" ]; then mv "dl/QE-win64-$v" "pkg/$name"; else mv "dl/QE-win64-$v/$name" pkg/; fi
+            [ -f "pkg/$name/bin/pw.x.exe" ] || { echo "::error::$name has no bin/pw.x.exe"; exit 1; }
+          done
+          cd pkg
+          for d in QE-*; do zip -r -q -9 "$d.zip" "$d"; done
+          sha256sum *.zip | tee SHA256SUMS.txt
+      - name: Publish the release
+        run: |
+          { cat docs/RELEASE_NOTES.md
+            echo
+            echo "Built and tested by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Quantum ESPRESSO for Windows $GITHUB_REF_NAME" \
+            --notes-file notes.md pkg/*.zip pkg/SHA256SUMS.txt

@@ -1,0 +1,141 @@
+diff --git a/Modules/CMakeLists.txt b/Modules/CMakeLists.txt
+index bb24d48..f51daef 100644
+--- a/Modules/CMakeLists.txt
++++ b/Modules/CMakeLists.txt
+@@ -212,6 +212,9 @@ set(src_modules_c
+     qmmm_aux.c
+     sockets.c)
+ add_library(qe_modules_c ${src_modules_c})
++if(WIN32)
++    target_link_libraries(qe_modules_c PRIVATE ws2_32) # sockets.c
++endif()
+ 
+ if(TARGET gitrev)
+    add_dependencies(qe_modules gitrev)
+diff --git a/Modules/sockets.c b/Modules/sockets.c
+index 50deffa..133880b 100644
+--- a/Modules/sockets.c
++++ b/Modules/sockets.c
+@@ -36,14 +36,27 @@ Functions:
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+-#if !defined(__WIN32)
+-#include <unistd.h>
+ #include <string.h>
++#if defined(_WIN32)
++#include <winsock2.h>
++#include <ws2tcpip.h>
++#include <afunix.h>
++/* Winsock has its own error codes, which perror() does not know */
++static void sock_error(const char *msg)
++{ fprintf(stderr, "%s (Winsock error %d)\n", msg, WSAGetLastError()); }
++#define SOCK_READ(s,b,n)  recv((SOCKET)(s),(char *)(b),(n),0)
++#define SOCK_WRITE(s,b,n) send((SOCKET)(s),(const char *)(b),(n),0)
++#else
++#include <unistd.h>
+ #include <sys/types.h>
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+ #include <sys/un.h>
+ #include <netdb.h>
++#define sock_error perror
++#define SOCK_READ  read
++#define SOCK_WRITE write
++#endif
+ 
+ void open_socket(int *psockfd, int* inet, int* port, const char* host)
+ /* Opens a socket.
+@@ -63,6 +76,11 @@ Args:
+ 
+ {
+    int sockfd, ai_err;
++#if defined(_WIN32)
++   WSADATA wsa;
++   if (WSAStartup(MAKEWORD(2,2), &wsa) != 0)
++   { fprintf(stderr, "Error starting Winsock\n"); exit(-1); }
++#endif
+ 
+    if (*inet>0)
+    {  // creates an internet socket
+@@ -78,15 +96,15 @@ Args:
+ 
+       sprintf(service,"%d",*port); // convert the port number to a string
+       ai_err = getaddrinfo(host, service, &hints, &res); 
+-      if (ai_err!=0) { perror("Error fetching host data. Wrong host name?"); exit(-1); }
++      if (ai_err!=0) { sock_error("Error fetching host data. Wrong host name?"); exit(-1); }
+ 
+       // creates socket
+       sockfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+-      if (sockfd < 0) { perror("Error opening socket"); exit(-1); }
++      if (sockfd < 0) { sock_error("Error opening socket"); exit(-1); }
+     
+       // makes connection
+       if (connect(sockfd, res->ai_addr, res->ai_addrlen) < 0) 
+-      { perror("Error opening INET socket: wrong port or server unreachable"); exit(-1); }
++      { sock_error("Error opening INET socket: wrong port or server unreachable"); exit(-1); }
+       freeaddrinfo(res);
+    }
+    else
+@@ -96,8 +114,18 @@ Args:
+       // fills up details of the socket addres
+       memset(&serv_addr, 0, sizeof(serv_addr));
+       serv_addr.sun_family = AF_UNIX;
++#if defined(_WIN32)
++      {  // no /tmp on Windows: use the user's temporary folder
++         char tmp[MAX_PATH+1];
++         DWORD ntmp = GetTempPathA(sizeof(tmp), tmp);
++         if (ntmp == 0 || ntmp + 4 + strlen(host) >= sizeof(serv_addr.sun_path))
++         { fprintf(stderr, "Error opening UNIX socket: path too long\n"); exit(-1); }
++         snprintf(serv_addr.sun_path, sizeof(serv_addr.sun_path), "%sipi_%s", tmp, host);
++      }
++#else
+       strcpy(serv_addr.sun_path, "/tmp/ipi_");
+       strcpy(serv_addr.sun_path+9, host);
++#endif
+       // creates a unix socket
+   
+       // creates the socket
+@@ -105,7 +133,7 @@ Args:
+ 
+       // connects
+       if (connect(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0) 
+-      { perror("Error opening UNIX socket: path unavailable, or already existing"); exit(-1); }
++      { sock_error("Error opening UNIX socket: path unavailable, or already existing"); exit(-1); }
+    }
+ 
+ 
+@@ -126,8 +154,8 @@ Args:
+    int sockfd=*psockfd;
+    int len=*plen;
+ 
+-   n = write(sockfd,data,len);
+-   if (n < 0) { perror("Error writing to socket: server has quit or connection broke"); exit(-1); }
++   n = SOCK_WRITE(sockfd,data,len);
++   if (n < 0) { sock_error("Error writing to socket: server has quit or connection broke"); exit(-1); }
+ }
+ 
+ 
+@@ -145,19 +173,12 @@ Args:
+    int sockfd=*psockfd;
+    int len=*plen;
+ 
+-   n = nr = read(sockfd,data,len);
++   n = nr = SOCK_READ(sockfd,data,len);
+ 
+    while (nr>0 && n<len )
+-   {  nr=read(sockfd,&data[n],len-n); n+=nr; }
++   {  nr=SOCK_READ(sockfd,&data[n],len-n); n+=nr; }
+ 
+-   if (n == 0) { perror("Error reading from socket: server has quit or connection broke"); exit(-1); }
++   if (n == 0) { sock_error("Error reading from socket: server has quit or connection broke"); exit(-1); }
+ }
+-#else
+-
+-void open_socket(int *psockfd, int* inet, int* port, const char* host){;}
+-void readbuffer(int *psockfd, char *data, int* plen){;}
+-void writebuffer(int *psockfd, const char *data, int* plen){;}
+-
+-#endif
+ 
+ 

@@ -1,0 +1,109 @@
+diff --git a/EPW/bin/pp.py b/EPW/bin/pp.py
+index 01e6abe..76eb8fd 100644
+--- a/EPW/bin/pp.py
++++ b/EPW/bin/pp.py
+@@ -17,6 +17,49 @@ import os
+ import re
+ from xml.dom import minidom
+ 
++if os.name == 'nt':
++    # The commands given to os.system() below are Unix ones (cp, rm, mkdir),
++    # which cmd.exe does not have. On Windows do the same in Python.
++    import glob
++    import shutil
++
++    def _system(command):
++        words = command.replace('2>/dev/null', '').split()
++        name = words[0]
++        args = [word for word in words[1:] if not word.startswith('-')]
++        try:
++            if name == 'mkdir':
++                os.mkdir(args[0])
++            elif name == 'rm':
++                for pattern in args:
++                    for path in glob.glob(pattern):
++                        os.remove(path)
++            elif name == 'cp':
++                target = args[-1]
++                sources = [path for arg in args[:-1] for path in glob.glob(arg)]
++                if not sources:
++                    raise OSError('no such file')
++                for source in sources:
++                    if os.path.isdir(source):
++                        if os.path.isdir(target):
++                            dest = os.path.join(target, os.path.basename(source))
++                        else:
++                            dest = target
++                        shutil.copytree(source, dest, dirs_exist_ok=True)
++                    else:
++                        shutil.copy(source, target)
++            else:
++                raise OSError('command not available on Windows')
++        except OSError as err:
++            # like the shell: say so and go on
++            if '2>/dev/null' not in command:
++                print(command + ': ' + str(err), file=sys.stderr)
++            return 1
++        return 0
++
++    import sys
++    os.system = _system
++
+ 
+ # Return the number of q-points in the IBZ
+ def get_nqpt(prefix):
+diff --git a/EPW/src/exphonon.f90 b/EPW/src/exphonon.f90
+index 8da33c8..c7ef242 100644
+--- a/EPW/src/exphonon.f90
++++ b/EPW/src/exphonon.f90
+@@ -56,7 +56,11 @@ MODULE exphonon
+     epf17 = czero
+     !
+     IF (mpime == meta_ionode_id ) THEN
++#if defined(_WIN32)
++      CALL system('if not exist G_full_epmatq mkdir G_full_epmatq')
++#else
+       CALL system('mkdir -p G_full_epmatq') 
++#endif
+     ENDIF
+     !
+     IF (my_pool_id == ionode_id) THEN
+diff --git a/EPW/src/tdbe_mod.f90 b/EPW/src/tdbe_mod.f90
+index 3870e39..3b7b606 100644
+--- a/EPW/src/tdbe_mod.f90
++++ b/EPW/src/tdbe_mod.f90
+@@ -495,14 +495,34 @@
+       ! read frequencies from file
+       dirname = TRIM(ephmat_dir ) // TRIM(prefix) // '.ephmat'
+       npool_g2=0
++#if defined(_WIN32)
++      ! cmd.exe has no ls, grep and wc, and its dir wants backslashes. find.exe
++      ! is named in full: a Unix find may come first in the PATH
++      BLOCK
++        CHARACTER(LEN = 512) :: windir
++        INTEGER :: ic
++        windir = dirname
++        DO ic = 1, LEN_TRIM(windir)
++          IF (windir(ic:ic) == '/') windir(ic:ic) = '\'
++        ENDDO
++        CALL SYSTEM('dir /b "' // TRIM(windir) // &
++                    '" | "%SystemRoot%\System32\find.exe" /c "ephmat" > npool_g2')
++      END BLOCK
++#else
+       CALL SYSTEM('ls '//TRIM(dirname)//'| grep ephmat | wc -l > npool_g2')
++#endif
+       OPEN(123,file='npool_g2',IOSTAT = ios)
+       IF (ios /=0) CALL errore('read_g2_tdbe','error executing a shell command',1)
+       read(123,*) npool_g2
+       IF (npool_g2 == 0) CALL errore('read_g2_tdbe','npool_g2 can not be zero',1)
++#if defined(_WIN32)
++      CLOSE(123, STATUS = 'DELETE')
++      WRITE(stdout,*) 'npool_g2 = ', npool_g2
++#else
+       CLOSE(123)
+       WRITE(stdout,*) 'npool_g2 = ', npool_g2
+       call SYSTEM('rm -rf npool_g2')
++#endif
+     ENDIF
+     CALL mp_bcast(totqfd, ionode_id, inter_pool_comm)
+     IF (my_pool_id /= ionode_id) ALLOCATE(selecqfd(totqfd))

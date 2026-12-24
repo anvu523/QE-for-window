@@ -1,0 +1,57 @@
+diff --git a/UtilXlib/cptimer.c b/UtilXlib/cptimer.c
+index b5a910d..72f787f 100644
+--- a/UtilXlib/cptimer.c
++++ b/UtilXlib/cptimer.c
+@@ -17,25 +17,16 @@
+ 
+ #if defined(_WIN32)
+ 
+-int qe_gettimeofday(struct timeval * tp, struct timezone * tzp)
++/* seconds since 1970-01-01 (FILETIME counts 100 ns steps since 1601-01-01) */
++static double win32_wallclock( void )
+ {
+-    // Note: some broken versions only have 8 trailing zero's, the correct epoch has 9 trailing zero's
+-    // This magic number is the number of 100 nanosecond intervals since January 1, 1601 (UTC)
+-    // until 00:00:00 January 1, 1970 
+     static const uint64_t EPOCH = ((uint64_t) 116444736000000000ULL);
++    FILETIME ft;
++    uint64_t t;
+ 
+-    SYSTEMTIME  system_time;
+-    FILETIME    file_time;
+-    uint64_t    time;
+-
+-    GetSystemTime( &system_time );
+-    SystemTimeToFileTime( &system_time, &file_time );
+-    time =  ((uint64_t)file_time.dwLowDateTime )      ;
+-    time += ((uint64_t)file_time.dwHighDateTime) << 32;
+-
+-    tp->tv_sec  = (long) ((time - EPOCH) / 10000000L);
+-    tp->tv_usec = (long) (system_time.wMilliseconds * 1000);
+-    return 0;
++    GetSystemTimePreciseAsFileTime( &ft );
++    t = ( (uint64_t)ft.dwHighDateTime << 32 ) | ft.dwLowDateTime;
++    return (double)( t - EPOCH ) * 1.0e-7;
+ }
+ 
+ #endif
+@@ -48,15 +39,15 @@ double cclock()
+ 
+ {
+ 
+-    struct timeval tmp;
+-    double sec;
+ #if defined(_WIN32)
+-	qe_gettimeofday( &tmp, (struct timezone *)0 );
++    return win32_wallclock();
+ #else
++    struct timeval tmp;
++    double sec;
+     gettimeofday( &tmp, (struct timezone *)0 );
+-#endif
+     sec = tmp.tv_sec + ((double)tmp.tv_usec)/1000000.0;
+     return sec;
++#endif
+ 
+ }
+ 

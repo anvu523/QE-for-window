@@ -1,0 +1,65 @@
+diff --git a/KCW/src/find_IBZ_q.f90 b/KCW/src/find_IBZ_q.f90
+index 1bda1e1..75a9b75 100644
+--- a/KCW/src/find_IBZ_q.f90
++++ b/KCW/src/find_IBZ_q.f90
+@@ -228,7 +228,7 @@ SUBROUTINE find_IBZ_q()
+             IF (kcw_iverbosity .gt. 2 ) & 
+                !WRITE(stdout,'(7X, "iq=", I5, 3X, "isym =", I5, 3X, "iwann =", I5, 3X, "SUM =", F20.12)')&
+                !   iq, isym, iwann, delta_rho
+-               WRITE(stdout,'(7X, "iq=", I5, 3X, "isym =", I5, 3X, "iwann =", I5, 3X, "SUM =", 2F20.12, 3X, "(ir =", I5 " )")')&
++               WRITE(stdout,'(7X, "iq=", I5, 3X, "isym =", I5, 3X, "iwann =", I5, 3X, "SUM =", 2F20.12, 3X, "(ir =", I5, " )")')&
+                      iq, isym, iwann, REAL(delta_rho), AIMAG(delta_rho), ir
+             !
+             IF ( ABS(REAL(delta_rho)) .gt. 1.D-02 .OR. ABS(AIMAG(delta_rho)) .gt. 1D-02)  THEN 
+diff --git a/KCW/src/kcw_read_sym.f90 b/KCW/src/kcw_read_sym.f90
+index 96a778c..adbb57c 100644
+--- a/KCW/src/kcw_read_sym.f90
++++ b/KCW/src/kcw_read_sym.f90
+@@ -73,7 +73,7 @@ SUBROUTINE reset_symmetry_op(iwann)
+   ! ... Here we re-order all rotations in such a way that true sym.ops
+   ! are the first nsym; rotations that are not sym.ops. follow
+   nsym = copy_sym( nrot, sym )
+-  WRITE(stdout,'(8X, "SYM : number of symmetry for iwann =", I5, " :", I5, 3x "(out of ", I5, " )")') iwann, nsym, nrot
++  WRITE(stdout,'(8X, "SYM : number of symmetry for iwann =", I5, " :", I5, 3x, "(out of ", I5, " )")') iwann, nsym, nrot
+   !
+   ! ... check if inversion (I) is a symmetry.
+   ! If so, it should be the (nsym/2+1)-th operation of the group
+diff --git a/PIOUD/src/compute_scf_pioud.f90 b/PIOUD/src/compute_scf_pioud.f90
+index 94fd479..120092e 100644
+--- a/PIOUD/src/compute_scf_pioud.f90
++++ b/PIOUD/src/compute_scf_pioud.f90
+@@ -77,7 +77,7 @@ SUBROUTINE compute_scf_pioud( fii, lii, stat  )
+   forceMD = 0.D0
+ !   stress_pes = 0.D0  ! --> allocated/deallocated in path_variable (path_allocation, path_deallocation) and declared...
+   stress_pes_md = 0.D0
+-  fcp_neb_ef  = 0.d0 ! needed ?
++  IF ( ALLOCATED( fcp_neb_ef ) ) fcp_neb_ef  = 0.d0
+ 
+ 
+ 
+diff --git a/PIOUD/src/pimd_utils.f90 b/PIOUD/src/pimd_utils.f90
+index 210ecc7..ef5a90f 100644
+--- a/PIOUD/src/pimd_utils.f90
++++ b/PIOUD/src/pimd_utils.f90
+@@ -250,7 +250,7 @@ SUBROUTINE pimd_mp_bcast
+   CALL mp_bcast( num_of_images,  meta_ionode_id, world_comm )
+   ! CALL mp_bcast( first_last_opt,  meta_ionode_id, world_comm )
+   CALL mp_bcast( nbeadMD,  meta_ionode_id, world_comm ) !Added Aadhityan #Do we need?
+-  CALL mp_bcast( forceMD, meta_ionode_id, world_comm ) 
++  IF ( ALLOCATED( forceMD ) ) CALL mp_bcast( forceMD, meta_ionode_id, world_comm )
+   CALL mp_bcast( ndimMD, meta_ionode_id, world_comm ) 
+   CALL mp_bcast( natMD, meta_ionode_id, world_comm ) 
+   ! CALL mp_bcast( forceMD, meta_ionode_id, world_comm ) 
+diff --git a/PIOUD/src/trpmd_base.f90 b/PIOUD/src/trpmd_base.f90
+index 611dc89..574a6af 100644
+--- a/PIOUD/src/trpmd_base.f90
++++ b/PIOUD/src/trpmd_base.f90
+@@ -144,7 +144,7 @@ MODULE trpmd_base
+       !pos(:,1:input_images) = pos_(1:dim1,1:input_images)
+       pos(:,1) = pos_(:,1)
+       !
+-      pes          = 0.0_DP
++      IF (ALLOCATED(pes)) pes = 0.0_DP
+       ! grad_pes     = 0.0_DP
+       ! grad         = 0.0_DP
+       ! error        = 0.0_DP

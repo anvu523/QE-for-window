@@ -1,0 +1,15 @@
+diff --git a/Modules/read_namelists.f90 b/Modules/read_namelists.f90
+index 6ff37bb..be8d061 100644
+--- a/Modules/read_namelists.f90
++++ b/Modules/read_namelists.f90
+@@ -104,6 +104,10 @@ MODULE read_namelists_module
+        CALL get_environment_variable( 'ESPRESSO_PSEUDO', pseudo_dir )
+        IF ( TRIM( pseudo_dir ) == ' ') THEN
+           CALL get_environment_variable( 'HOME', pseudo_dir )
++#if defined(_WIN32)
++          IF ( TRIM( pseudo_dir ) == ' ') &
++             CALL get_environment_variable( 'USERPROFILE', pseudo_dir )
++#endif
+           pseudo_dir = TRIM( pseudo_dir ) // '/espresso/pseudo/'
+        END IF
+        !

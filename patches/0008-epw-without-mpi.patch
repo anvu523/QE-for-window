@@ -1,0 +1,42 @@
+diff --git a/EPW/src/io/io.f90 b/EPW/src/io/io.f90
+index 73fb24e..9920b29 100644
+--- a/EPW/src/io/io.f90
++++ b/EPW/src/io/io.f90
+@@ -605,6 +605,10 @@
+       !     of kind 4.
+       lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
+       !
++      ALLOCATE(epmatwp(nbndsub, nbndsub, nrr_k, nmodes, nrr_g), STAT = ierr)
++      IF (ierr /= 0) CALL errore('epw_read', 'Error allocating epmatwp', 1)
++      epmatwp = czero
++      !
+       INQUIRE(IOLENGTH = direct_io_factor) dummy
+       unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))
+       IF (unf_recl <= 0) CALL errore('epw_read', 'wrong record length', 3)
+diff --git a/EPW/src/use_wannier.f90 b/EPW/src/use_wannier.f90
+index 104bfee..5910f1c 100644
+--- a/EPW/src/use_wannier.f90
++++ b/EPW/src/use_wannier.f90
+@@ -24,6 +24,7 @@
+   USE ions_base,        ONLY : nat, amass, ityp, tau
+   USE modes,            ONLY : nmodes
+   USE stop,             ONLY : ephf_deallocate
++  USE input,            ONLY : use_ws
+   USE input,            ONLY : nbndsub, fsthick, epwread, system_2d, plrn, ngaussw,&
+                                degaussw, lifc, lscreen, etf_mem, scr_typ, loptabs, &
+                                nw_specfun, elecselfen, phonselfen, nest_fn, a2f,   &
+@@ -728,7 +729,13 @@
+     IF (ierr /= 0) CALL errore('use_wannier', 'error in MPI_FILE_OPEN', 1)
+   ENDIF
+ #else
+-  lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
++  ! One record is what ephwan2blochp reads at a time, as in the MPI version:
++  ! the three modes of one atom with use_ws, one mode otherwise
++  IF (use_ws) THEN
++    lrepmatw = 2 * nbndsub * nbndsub * nrr_k * 3
++  ELSE
++    lrepmatw = 2 * nbndsub * nbndsub * nrr_k
++  ENDIF
+   filint = TRIM(tmp_dir) // TRIM(prefix)// TRIM(fnm) //'.epmatwp'
+   INQUIRE(IOLENGTH = direct_io_factor) dummy(1)
+   unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))

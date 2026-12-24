@@ -1,0 +1,37 @@
+diff --git a/UtilXlib/memusage.c b/UtilXlib/memusage.c
+index 851b704..ecd9c86 100644
+--- a/UtilXlib/memusage.c
++++ b/UtilXlib/memusage.c
+@@ -1,4 +1,9 @@
+ #include <stddef.h>
++#if defined(_WIN32)
++#define PSAPI_VERSION 2   /* GetProcessMemoryInfo from kernel32 */
++#include <windows.h>
++#include <psapi.h>
++#endif
+ #ifdef __linux__
+ #include <sys/sysinfo.h>
+ #include <sys/resource.h>
+@@ -12,6 +17,11 @@ size_t c_getMemAvail()
+   sysinfo(&si);
+   si.freeram += si.bufferram;
+   return si.freeram >> 10;
++#elif defined(_WIN32)
++  MEMORYSTATUSEX ms;
++  ms.dwLength = sizeof(ms);
++  if (!GlobalMemoryStatusEx(&ms)) return 0;
++  return (size_t)(ms.ullAvailPhys >> 10);
+ #else
+   return 0;
+ #endif
+@@ -24,6 +34,10 @@ size_t c_getMemUsage()
+   struct rusage RU; /* heap memory usage */
+   getrusage(RUSAGE_SELF, &RU);
+   return RU.ru_maxrss;
++#elif defined(_WIN32)
++  PROCESS_MEMORY_COUNTERS pmc; /* peak, as ru_maxrss */
++  if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return 0;
++  return pmc.PeakWorkingSetSize >> 10;
+ #else
+   return 0;
+ #endif

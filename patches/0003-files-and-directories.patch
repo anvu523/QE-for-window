@@ -1,0 +1,43 @@
+diff --git a/UtilXlib/c_mkdir.c b/UtilXlib/c_mkdir.c
+index 5a3f5f8..d9a5a82 100644
+--- a/UtilXlib/c_mkdir.c
++++ b/UtilXlib/c_mkdir.c
+@@ -50,6 +50,21 @@ int c_mkdir_safe( const char * dirname )
+ {
+    int retval = -1 ;
+ 
++#if defined(_WIN32)
++   /* stat() reports "not found" for a path that ends with a separator:
++      drop it, except for a drive root such as "C:\\" */
++   char path[1024] ;
++   size_t len = strlen( dirname ) ;
++   if ( len >= sizeof(path) ) {
++     fprintf( stderr , "\nmkdir fail: name too long\n" ) ;
++     return 1 ;
++   }
++   memcpy( path , dirname , len + 1 ) ;
++   while ( len > 1 && ( path[len-1] == '\\' || path[len-1] == '/' ) && path[len-2] != ':' )
++     path[--len] = '\0' ;
++   dirname = path ;
++#endif
++
+    /* return directly -1 if directory exists and is writable */
+    if ( check_writable_dir(dirname) == 0) return -1;
+ 
+diff --git a/UtilXlib/copy.c b/UtilXlib/copy.c
+index 00bc2b9..d5567e6 100644
+--- a/UtilXlib/copy.c
++++ b/UtilXlib/copy.c
+@@ -5,10 +5,10 @@
+ 
+ int copy(const char* fn_in, const char* fn_out) {
+    
+-   FILE *fd1 = fopen(fn_in, "r");
++   FILE *fd1 = fopen(fn_in, "rb");
+    if(!fd1) return -1; // cannot open input
+      
+-   FILE *fd2 = fopen(fn_out, "w");
++   FILE *fd2 = fopen(fn_out, "wb");
+    if(!fd2) {  // cannot open output
+      fclose(fd1);
+      return -2;

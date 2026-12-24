@@ -1,0 +1,39 @@
+# Tests whose result differs from QE's reference, each for a reason that was
+# looked into. scripts/test_summary.sh reports these as "known deviation" and
+# fails for any other test that fails.
+# Columns, separated by one TAB: variant (omp, mpi or all), the test as
+# testcode prints it, the reason. The mpi lines are for 2 MPI processes
+# (MPI_TEST_PROCS=2), the default of scripts/4_test.sh.
+omp	pw_metaGGA - metaGGA-spin.in	Only the number of SCF iterations differs (25, reference 35, tolerance 8). Total energy -38.54270236 Ry against -38.54270125 Ry, same magnetization. Reproducible; the reference was made with another libxc and compiler.
+omp	epw_2D - epw2.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw3.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw3.in (arg(s): 10)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw4.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw5.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw6.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_2D - epw8.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_hall - epw2.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_hall - epw3.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_hall - epw4.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_hall - epw5.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw3.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw4.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw5.in (arg(s): 10)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw6.in (arg(s): 11)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw3_up.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_metal - epw3_dn.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte - epw2.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte - epw3.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw2.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw3.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw5.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw6.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw7.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw8.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_ibte_sym - epw9.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_polar - epw2.in (arg(s): 3)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+omp	epw_mob_polar - epw3.in (arg(s): 5)	EPW's iterative Boltzmann solver needs MPI (QE says so in EPW/src/io/io_transport.f90): the run stops with 'transport_ibte: error in reading sparse_q'. Use the MPI variant.
+all	pioud_diamond - diamond_pimd.in	Only the temperature after the last step differs, 345.9670 K against 345.9651 K (tolerance 0.0008 K): rounding differences grow along a molecular dynamics run with a stochastic thermostat. Energies are within tolerance.
+mpi	hp_metal_paw_magn - Fe.scf.in (arg(s): 2)	With 2 MPI processes only the number of SCF iterations differs (34, reference 21); energy and the Hubbard parameters computed from it are within tolerance. Passes with 4 processes, the number the reference was made with.
+mpi	ph_metal - al.elph.notrans.in (arg(s): 10)	With 2 MPI processes one electron-phonon linewidth at q = L is 36.33 GHz against 34.78 GHz (tolerance 1.5). Passes with 4 processes, the number the reference was made with.
+mpi	pw_relax - relax2-bfgs_ndim3.in	With 2 MPI processes the BFGS optimizer with bfgs_ndim = 3 does not recover from an uphill step and stops after 50 steps. With 1, 3 or 4 processes it converges in 8 or 9 steps to the reference energy (made with a serial build); passes with 4 processes.

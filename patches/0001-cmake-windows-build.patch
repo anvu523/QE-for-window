@@ -1,0 +1,47 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 270f263..c85a7e0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -331,6 +331,20 @@ if(QE_ENABLE_OPENACC)
+     target_link_libraries(qe_openacc_c INTERFACE OpenACC::OpenACC_C)
+ endif(QE_ENABLE_OPENACC)
+ 
++############################################################
++# Windows (MinGW-w64)
++############################################################
++if(WIN32)
++    # gfortran does not predefine _WIN32, so the Windows branches of the
++    # Fortran sources (path separator, NUL device) would never be compiled
++    add_compile_definitions($<$<COMPILE_LANGUAGE:Fortran>:_WIN32>)
++    # the default stack is 1 MB (8 MB on Linux); QE keeps large automatic
++    # arrays on the stack. Threads without an explicit size use it as well
++    if(MINGW)
++        add_link_options("LINKER:--stack,268435456")
++    endif()
++endif()
++
+ ############################################################
+ # Compiler vendor specific options
+ ############################################################
+diff --git a/cmake/win32/sys/times.h b/cmake/win32/sys/times.h
+new file mode 100644
+index 0000000..b14e5cf
+--- /dev/null
++++ b/cmake/win32/sys/times.h
+@@ -0,0 +1,2 @@
++/* Windows has no <sys/times.h>. devxlib/src/timer.c includes it but uses
++   nothing from it, so an empty header is enough. */
+diff --git a/external/devxlib.cmake b/external/devxlib.cmake
+index 28cb341..80f2c89 100644
+--- a/external/devxlib.cmake
++++ b/external/devxlib.cmake
+@@ -22,6 +22,9 @@ if(QE_DEVICEXLIB_INTERNAL)
+ 
+     target_include_directories(qe_devxlib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/devxlib/src")
+     target_include_directories(qe_devxlib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/devxlib/include")   
++    if(WIN32)
++        target_include_directories(qe_devxlib PRIVATE "${qe_SOURCE_DIR}/cmake/win32")
++    endif()
+ else()
+     add_library(qe_devxlib INTERFACE)
+     find_package(DeviceXlib REQUIRED)
