@@ -1,0 +1,78 @@
+# Publish a release for a tag "v...". Nothing is built here: the packages are
+# the artifacts of the newest run of the "build" workflow on main, which built
+# them and passed the tests and the smoke test with them.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Find the newest build of the tagged commit or of a commit before it
+        id: build
+        run: |
+          # Newest first. A commit that changes only the documentation or this
+          # file has no build of its own: the one before it counts.
+          gh run list --workflow build.yml --branch main --event push --limit 50 \
+            --json databaseId,headSha > runs.json
+          run=; sha=
+          while read -r id s; do
+            if git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then run=$id; sha=$s; break; fi
+          done < <(jq -r '.[] | "\(.databaseId) \(.headSha)"' runs.json)
+          [ -n "$run" ] || { echo "::error::no run of the build workflow for this commit or one before it"; exit 1; }
+          echo "build run $run of commit $sha"
+          # still running: wait for it
+          while [ "$(gh run view "$run" --json status -q .status)" != completed ]; do sleep 60; done
+          result=$(gh run view "$run" --json conclusion -q .conclusion)
+          [ "$result" = success ] || { echo "::error::the newest build, run $run, ended with: $result"; exit 1; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Download the packages
+        run: |
+          for v in omp mpi; do
+            gh run download "${{ steps.build.outputs.run }}" -n "QE-win64-$v" -D "dl/QE-win64-$v"
+          done
+
+      - name: Zip the packages
+        run: |
+          ver=$(sed -n 's/^QE_VERSION=${QE_VERSION:-\(.*\)}$/\1/p' scripts/env.sh)
+          [ -n "$ver" ] || { echo "::error::no QE_VERSION in scripts/env.sh"; exit 1; }
+          mkdir pkg
+          for v in omp mpi; do
+            name=QE-$ver-win64; [ "$v" = mpi ] && name=$name-mpi
+            # the artifact holds either the package folder or its contents
+            if [ -d "dl/QE-win64-$v/bin" ]; then mv "dl/QE-win64-$v" "pkg/$name"; else mv "dl/QE-win64-$v/$name" pkg/; fi
+            [ -f "pkg/$name/bin/pw.x.exe" ] || { echo "::error::$name has no bin/pw.x.exe"; exit 1; }
+          done
+          cd pkg
+          for d in QE-*; do zip -r -q -9 "$d.zip" "$d"; done
+          sha256sum *.zip | tee SHA256SUMS.txt
+
+      - name: Publish the release
+        run: |
+          { cat docs/RELEASE_NOTES.md
+            echo
+            echo "Built and tested by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/${{ steps.build.outputs.run }}) from commit ${{ steps.build.outputs.sha }}."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Quantum ESPRESSO for Windows $GITHUB_REF_NAME" \
+            --notes-file notes.md pkg/*.zip pkg/SHA256SUMS.txt

@@ -1,12 +1,11 @@
 # Build both variants from scratch on a clean Windows machine, run QE's own
-# tests and keep the standalone packages as artifacts.
+# tests and keep the standalone packages as artifacts. A tag "v..." publishes
+# the packages of the newest run of this workflow: see release.yml.
 name: build
 
 on:
   push:
     branches: [main]
-    # A tag "v..." also publishes the two packages as a release.
-    tags: ['v*']
     paths-ignore: ['**.md', 'docs/**']
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
@@ -102,47 +101,3 @@ jobs:
           name: QE-win64-${{ matrix.variant }}
           path: dist/QE-*
           retention-days: 30
-
-  # Only for a tag, and only with packages of both variants that were built
-  # and passed the tests and the smoke test in this run.
-  release:
-    name: release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Download the packages
-        run: |
-          for v in omp mpi; do
-            gh run download "$GITHUB_RUN_ID" -n "QE-win64-$v" -D "dl/QE-win64-$v"
-          done
-      - name: Zip the packages
-        run: |
-          ver=$(sed -n 's/^QE_VERSION=${QE_VERSION:-\(.*\)}$/\1/p' scripts/env.sh)
-          [ -n "$ver" ] || { echo "::error::no QE_VERSION in scripts/env.sh"; exit 1; }
-          mkdir pkg
-          for v in omp mpi; do
-            name=QE-$ver-win64; [ "$v" = mpi ] && name=$name-mpi
-            # the artifact holds either the package folder or its contents
-            if [ -d "dl/QE-win64-$v/bin" ]; then mv "dl/QE-win64-$v" "pkg/$name"; else mv "dl/QE-win64-$v/$name" pkg/; fi
-            [ -f "pkg/$name/bin/pw.x.exe" ] || { echo "::error::$name has no bin/pw.x.exe"; exit 1; }
-          done
-          cd pkg
-          for d in QE-*; do zip -r -q -9 "$d.zip" "$d"; done
-          sha256sum *.zip | tee SHA256SUMS.txt
-      - name: Publish the release
-        run: |
-          { cat docs/RELEASE_NOTES.md
-            echo
-            echo "Built and tested by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
-          } > notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "Quantum ESPRESSO for Windows $GITHUB_REF_NAME" \
-            --notes-file notes.md pkg/*.zip pkg/SHA256SUMS.txt
