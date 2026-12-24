@@ -30,8 +30,10 @@ supported system; report them [here](https://github.com/anvu523/QE-for-window/is
 | Not included | HDF5 output, ELPA, GPU, the optional plugins (Environ, GIPAW, D3Q, ...) |
 
 GitHub Actions builds and tests both variants for every change and keeps the
-packages as artifacts of the run; a tag `v...` publishes them on the
-[Releases](https://github.com/anvu523/QE-for-window/releases) page.
+packages as artifacts of the run. A tag `v...` publishes the packages of the
+newest such run on the
+[Releases](https://github.com/anvu523/QE-for-window/releases) page; nothing is
+built again for a release.
 
 ## Using a package
 

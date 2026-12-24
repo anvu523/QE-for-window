@@ -29,8 +29,10 @@ build này xin báo [tại đây](https://github.com/anvu523/QE-for-window/issue
 | Không có | output HDF5, ELPA, GPU, các plugin tuỳ chọn (Environ, GIPAW, D3Q, ...) |
 
 Mỗi thay đổi đều được GitHub Actions build và test lại cho cả hai bản, gói
-được giữ làm artifact của lần chạy; đẩy một tag `v...` sẽ phát hành chúng ở
-trang [Releases](https://github.com/anvu523/QE-for-window/releases).
+được giữ làm artifact của lần chạy. Đẩy một tag `v...` sẽ phát hành gói của
+lần chạy mới nhất đó ở trang
+[Releases](https://github.com/anvu523/QE-for-window/releases); không build lại
+khi phát hành.
 
 ## Dùng gói đã build
 
