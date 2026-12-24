@@ -72,6 +72,21 @@ with a serial build. With 2 processes:
   processes behave differently has not been investigated; the other six
   relaxation tests of the directory pass with 2 processes.
 
+**Two tests that pass or fail from one run to the next.** Both passed in the
+complete runs counted above and both failed in the first OpenMP run on GitHub
+Actions (610 of 642 there: the script also left `pp_acf` out of that run,
+because of a pseudopotential named in a comment line of its input; fixed
+since).
+
+- `zg_conf - zg.in`: `ZG.x` draws random numbers without a fixed seed. Three
+  runs of this input on the same machine gave three different configurations
+  (after 519, 1516 and 4062 trials), so the comparison with the reference
+  (tolerance 0.0005 and 25 %) passes or fails by chance.
+- `tddfpt_eels-al - Al_uspp.tddfpt-eels.in`: the last value of the inverse
+  dielectric function was 0.226196 in one run and 0.226244 in another on the
+  same machine, and 0.226202 on the GitHub runner, against 0.226097 with a
+  tolerance of 0.0001. Why it changes between runs has not been investigated.
+
 ## Directories that were not run
 
 | Directory | Reason |

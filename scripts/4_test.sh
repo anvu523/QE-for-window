@@ -44,24 +44,27 @@ if [ ! -f "$TESTS/.ready" ]; then
   for i in 1 2 3 4; do touch "$TESTS/test-suite/ph_multipole/ph.in.0$i"; done  # as QE's Makefile does
   touch "$TESTS/.ready"
 fi
-# pseudopotentials named in the inputs and not there yet: from QE's server.
-# (QE's check_pseudo.sh looks for ".UPF" only; some inputs have ".upf")
+# "directory file" for every pseudopotential that an input names; comment
+# lines do not count. (QE's check_pseudo.sh looks for ".UPF" only; some inputs
+# have ".upf")
 cd "$TESTS/test-suite"
 find . -mindepth 2 -type f -name '*.in' ! -name 'test.*' ! -name 'benchmark.*' -print0 |
-  xargs -0 grep -hiE '\.upf' | tr -d '\r' | awk 'tolower($3) ~ /\.upf$/ {print $3}' | sort -u |
-  while read -r f; do [ -s "$TESTS/pseudo/$f" ] || echo "$f"; done > "$TESTS/pp.missing"
+  xargs -0 awk '{ sub(/\r$/, "") }
+    $1 !~ /^[#!]/ && tolower($3) ~ /\.upf$/ { split(FILENAME, a, "/"); print a[2], $3 }' |
+  sort -u > "$TESTS/pp.needed"
+# those that are neither in the common folder nor in the test directory: from
+# QE's server
+while read -r d f; do [ -s "$TESTS/pseudo/$f" ] || [ -s "$d/$f" ] || echo "$f"; done \
+  < "$TESTS/pp.needed" | sort -u > "$TESTS/pp.missing"
 if [ -s "$TESTS/pp.missing" ]; then
   echo "downloading $(wc -l < "$TESTS/pp.missing") pseudopotentials"
   xargs -r -P 8 -I{} curl -sfL --retry 3 -m 120 -o "$TESTS/pseudo/{}" "$PSEUDO_URL/{}" \
     < "$TESTS/pp.missing" || true
   find "$TESTS/pseudo" -type f -size 0 -delete
 fi
-# a test directory is not run if a pseudopotential it needs is neither on the
-# server nor in the directory itself
-nopp_dirs=$(while read -r f; do
-    [ -s "$TESTS/pseudo/$f" ] && continue
-    for d in $(grep -lsF -- "$f" */*.in | cut -d/ -f1 | sort -u); do [ -s "$d/$f" ] || echo "$d"; done
-  done < "$TESTS/pp.missing" | sort -u | tr '\n' ' ')
+# a test directory is not run if a pseudopotential it needs is still missing
+nopp_dirs=$(while read -r d f; do [ -s "$TESTS/pseudo/$f" ] || [ -s "$d/$f" ] || echo "$d"; done \
+  < "$TESTS/pp.needed" | sort -u | tr '\n' ' ')
 # QE's run scripts call "mpirun -np N .../bin/pw.x": Microsoft MPI has
 # mpiexec, and it wants the full file name of the program
 cat > "$TESTS/shims/mpirun" <<'EOF'
