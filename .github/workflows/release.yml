@@ -1,6 +1,6 @@
 # Publish a release for a tag "v...". Nothing is built here: the packages are
-# the artifacts of the newest run of the "build" workflow on main, which built
-# them and passed the tests and the smoke test with them.
+# artifacts of a run of the "build" workflow, which keeps a package only after
+# it passed the smoke test and the test-suite.
 name: release
 
 on:
@@ -26,23 +26,42 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Find the newest build of the tagged commit or of a commit before it
+      - name: Find the packages of the newest commit that was built
         id: build
         run: |
-          # Newest first. A commit that changes only the documentation or this
-          # file has no build of its own: the one before it counts.
-          gh run list --workflow build.yml --branch main --event push --limit 50 \
-            --json databaseId,headSha > runs.json
-          run=; sha=
-          while read -r id s; do
-            if git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then run=$id; sha=$s; break; fi
-          done < <(jq -r '.[] | "\(.databaseId) \(.headSha)"' runs.json)
-          [ -n "$run" ] || { echo "::error::no run of the build workflow for this commit or one before it"; exit 1; }
-          echo "build run $run of commit $sha"
-          # still running: wait for it
-          while [ "$(gh run view "$run" --json status -q .status)" != completed ]; do sleep 60; done
-          result=$(gh run view "$run" --json conclusion -q .conclusion)
-          [ "$result" = success ] || { echo "::error::the newest build, run $run, ended with: $result"; exit 1; }
+          runs() {
+            gh run list --workflow build.yml --event push --limit 60 \
+              --json databaseId,headSha,status > runs.json
+          }
+          has_packages() {
+            local names
+            names=$(gh api "repos/$GH_REPO/actions/runs/$1/artifacts" \
+              -q '.artifacts[] | select(.expired == false) | .name')
+            grep -qx QE-win64-omp <<< "$names" && grep -qx QE-win64-mpi <<< "$names"
+          }
+          # The newest built commit that is the tagged one or one before it: a
+          # commit that changes only the documentation or the workflows has
+          # no build of its own.
+          runs
+          sha=
+          while read -r s; do
+            if git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then sha=$s; break; fi
+          done < <(jq -r '.[].headSha' runs.json)
+          [ -n "$sha" ] || { echo "::error::no run of the build workflow for this commit or one before it"; exit 1; }
+          echo "newest built commit: $sha"
+          # Its newest run that has both packages; wait while one is running.
+          while :; do
+            run=; busy=
+            while read -r id status; do
+              if has_packages "$id"; then run=$id; break; fi
+              [ "$status" = completed ] || busy=1
+            done < <(jq -r --arg s "$sha" '.[] | select(.headSha == $s) | "\(.databaseId) \(.status)"' runs.json)
+            [ -n "$run" ] && break
+            [ -n "$busy" ] || { echo "::error::no build of commit $sha has both packages: its build or its tests failed"; exit 1; }
+            sleep 120
+            runs
+          done
+          echo "packages of build run $run"
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 

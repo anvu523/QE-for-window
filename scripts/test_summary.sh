@@ -39,4 +39,15 @@ bad=0
 grep -qx BAD "$out.tmp" && bad=1
 grep -vx BAD "$out.tmp" > "$out"; rm -f "$out.tmp"
 cat "$out"
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  # on GitHub: the summary on the page of the run, and each unexpected
+  # failure as an annotation, with what differs
+  { echo "### $QE_VARIANT"; echo '```'; cat "$out"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  grep -E '^  FAILED: |: DID NOT FINISH$' "$out" | while IFS= read -r line; do
+    name=${line#  FAILED: }
+    detail=$(grep -hF -A4 -- "$name: **FAILED**." ./*.log 2>/dev/null | sed 1d |
+      sed '/^[[:space:]]*$/,$d' | tr -s ' \n' ' ' | cut -c1-300)
+    echo "::error title=test-suite ($QE_VARIANT)::${line#  } $detail"
+  done
+fi
 exit $bad
