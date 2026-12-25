@@ -1,0 +1,17 @@
+diff --git a/PHonon/PH/add_dkmds.f90 b/PHonon/PH/add_dkmds.f90
+index 4626b27..163f726 100644
+--- a/PHonon/PH/add_dkmds.f90
++++ b/PHonon/PH/add_dkmds.f90
+@@ -258,10 +258,10 @@ subroutine add_dkmds(ik, uact, jpol, dvkb)
+   !
+   if (nkb.gt.0) then
+      if (noncolin) then
+-        call zgemm ('N', 'N', npwq, nbnd*npol, nkb, &
++        call zgemm ('N', 'N', npwq, nbnd_eff*npol, nkb, &
+          (1.d0, 0.d0), vkb, npwx, ps1_nc, nkb, (1.d0, 0.d0) , dvpsi, npwx)
+      else
+-        call zgemm ('N', 'N', npwq, nbnd*npol, nkb, &
++        call zgemm ('N', 'N', npwq, nbnd_eff*npol, nkb, &
+          (1.d0, 0.d0), vkb, npwx, ps1, nkb, (1.d0, 0.d0) , dvpsi, npwx)
+ !        dvpsi = matmul(vkb, ps1) + dvpsi
+      endif

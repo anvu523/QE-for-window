@@ -123,9 +123,10 @@ example `pw ph` to build only some programs).
 Patches 0001 to 0007 are active on Windows only, except binary mode in
 `copy.c`, which makes no difference on Linux.
 
-Two more patches fix bugs of QE 7.6 that have nothing to do with Windows; the
+Three more patches fix bugs of QE 7.6 that have nothing to do with Windows; the
 test-suite found them (the first only shows in a build without MPI, the second
-with a current gfortran):
+with a current gfortran, the third now and then, depending on what lies in
+memory after an array):
 
 | Patch | Bug in QE 7.6 | Fix |
 |---|---|---|
@@ -133,6 +134,7 @@ with a current gfortran):
 | | EPW built without MPI: `etf_mem = 1` stops with "error reading file .epmatwp", the file being opened with the wrong record length | the record length that is read |
 | `0009-kcw-pioud-fixes` | KCW: two format strings lack a comma, a run-time error with gfortran 16 | add the commas |
 | | PIOUD: three arrays are used before they are allocated (crash) | only if allocated |
+| `0010-phonon-effective-charges` | `ph.x`, effective charges with ultrasoft or PAW pseudopotentials: `add_dkmds` reads an array of `nbnd_occ` columns as if it had `nbnd` (occasional crash when there are empty bands) | the number of columns it has |
 
 One limitation of QE itself remains in the OpenMP variant: EPW's iterative
 Boltzmann transport solver (`iterative_bte`) needs MPI. Use the MPI variant

@@ -21,6 +21,7 @@ mk 0006-default-pseudo-dir       Modules/read_namelists.f90
 mk 0007-epw-shell-commands      EPW/src/exphonon.f90 EPW/src/tdbe_mod.f90 EPW/bin/pp.py
 mk 0008-epw-without-mpi         EPW/src/io/io.f90 EPW/src/use_wannier.f90
 mk 0009-kcw-pioud-fixes         KCW/src/kcw_read_sym.f90 KCW/src/find_IBZ_q.f90 PIOUD/src/trpmd_base.f90 PIOUD/src/compute_scf_pioud.f90 PIOUD/src/pimd_utils.f90
+mk 0010-phonon-effective-charges PHonon/PH/add_dkmds.f90
 echo "changed files not covered by a patch:"
 "${G[@]}" diff --name-only | while read -r f; do
   grep -qF " b/$f" "$REPO"/patches/*.patch || echo "  $f"

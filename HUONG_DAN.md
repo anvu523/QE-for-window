@@ -122,9 +122,10 @@ chương trình).
 Các bản vá 0001 đến 0007 chỉ có hiệu lực trên Windows, trừ chế độ nhị phân
 trong `copy.c`, vốn không khác gì trên Linux.
 
-Hai bản vá nữa sửa lỗi của QE 7.6 không liên quan tới Windows; test-suite đã
+Ba bản vá nữa sửa lỗi của QE 7.6 không liên quan tới Windows; test-suite đã
 phát hiện chúng (lỗi thứ nhất chỉ lộ ra khi build không có MPI, lỗi thứ hai
-với gfortran mới):
+với gfortran mới, lỗi thứ ba thỉnh thoảng mới xảy ra, tuỳ vùng nhớ nằm sau
+một mảng):
 
 | Bản vá | Lỗi trong QE 7.6 | Cách sửa |
 |---|---|---|
@@ -132,6 +133,7 @@ với gfortran mới):
 | | EPW build không MPI: `etf_mem = 1` dừng với "error reading file .epmatwp" do file được mở với độ dài bản ghi sai | dùng đúng độ dài bản ghi được đọc |
 | `0009-kcw-pioud-fixes` | KCW: hai chuỗi format thiếu dấu phẩy, lỗi lúc chạy với gfortran 16 | thêm dấu phẩy |
 | | PIOUD: ba mảng bị dùng trước khi cấp phát (crash) | chỉ dùng khi đã cấp phát |
+| `0010-phonon-effective-charges` | `ph.x`, điện tích hiệu dụng với pseudopotential ultrasoft hoặc PAW: `add_dkmds` đọc mảng có `nbnd_occ` cột như thể có `nbnd` cột (thỉnh thoảng crash khi có dải trống) | dùng đúng số cột của mảng |
 
 Còn một giới hạn của chính QE ở bản OpenMP: bộ giải Boltzmann lặp của EPW
 (`iterative_bte`) cần MPI. Hãy dùng bản MPI cho việc đó. `scripts/dev_make_patches.sh` tạo lại các bản vá

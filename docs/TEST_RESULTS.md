@@ -98,7 +98,7 @@ since).
 
 ## Bugs of QE 7.6 that the tests found
 
-They are fixed by patches 0007 to 0009.
+They are fixed by patches 0007 to 0010.
 
 - EPW built without MPI: crash with `epwread = .true.` (an array allocated in
   the MPI branch only) and "error reading file .epmatwp" with the default
@@ -107,6 +107,12 @@ They are fixed by patches 0007 to 0009.
   time ("Missing comma between descriptors").
 - PIOUD: three arrays used before they are allocated; the program crashed at
   the start in both variants.
+- `ph.x`: in the calculation of the effective charges with ultrasoft or PAW
+  pseudopotentials, `add_dkmds` reads past the end of an array when the
+  system has empty bands. The results do not depend on what is read there,
+  but now and then the read hits unmapped memory: `ph_insulator_paw_magn`
+  crashed in one of three runs of the MPI variant on GitHub Actions and never
+  on the development machine.
 - EPW: Unix shell commands (`mkdir -p`, `ls | wc -l`, and `cp`, `rm`, `mkdir`
   in `pp.py`), replaced on Windows.
 
