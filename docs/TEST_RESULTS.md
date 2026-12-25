@@ -127,6 +127,19 @@ They are fixed by patches 0007 to 0009.
   programs, `pw.x` scf and nscf, `ph.x`, and the i-PI socket, with no MSYS2
   compiler folder on the `PATH`.
 
+## On GitHub Actions
+
+Every change is built and tested again by `.github/workflows/build.yml` on
+GitHub's Windows runners (4 CPUs): the whole test-suite for the OpenMP
+variant; for the MPI variant, 2 processes and without the long EPW
+directories, to stay inside the time limit of a job. The summary and every
+unexpected failure are shown on the page of the run.
+
+A package is kept as an artifact only if the smoke test and the tests passed
+in that run, and a release publishes these artifacts without building again.
+A test whose result is close to its tolerance can pass in one run and fail in
+the next (see above); such a run keeps no package for that variant.
+
 To repeat:
 
 ```
