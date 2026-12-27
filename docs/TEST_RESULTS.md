@@ -219,6 +219,21 @@ In QE 7.6:
   but now and then the read hits unmapped memory: `ph_insulator_paw_magn`
   crashed in one of three runs of the MPI variant on GitHub Actions and never
   on the development machine.
+- `cp.x` with `electron_dynamics = 'cg'`: at the end of a run the electrons
+  are minimized once more, although they are at the minimum already. The line
+  search fits a parabola to three energies, which then differ by rounding
+  errors only, and when the coefficient of its quadratic term comes out as
+  exactly 0, the step is infinite. The energies become NaN, and `cp.x` ends
+  with a segmentation fault while it writes the restart file: FoX, the XML
+  library, cannot write a NaN. This happened in 1 of 82 runs of
+  `cp_sio2 - sio2-us-lda-cg.in` with 2 MPI processes on the development
+  machine; the three energies that this run printed give the coefficient 0.
+  (It was looked for because the same test stopped before "JOB DONE" in the
+  first run of this build on GitHub Actions.) A run in which the coefficient
+  is set to 0 on purpose stops in the same way without the patch and ends
+  normally with it, and with the patch none of 120 more runs printed a NaN.
+  The routine is the same in the development version of QE (27 December
+  2026).
 - QE built with FoX: the reader of `data-file-schema.xml` stores the `l`
   values of the projectors of a pseudopotential in an array that was never
   allocated, so `ph.x`, `pw.x` in an nscf run and every other program that
@@ -291,8 +306,9 @@ In the test scripts of this repository:
   (which rebuilt the D3Q tools); `epw_super` of both variants with the folder
   `EPW/irobjs` in the test area; `epw_tdbe`, `epw_trev` and `epw_trev_paw` of
   the MPI variant, which were running when its first part was stopped, from a
-  fresh copy of their directories. The numbers above are those of the last
-  run of each directory.
+  fresh copy of their directories; the nine `cp_*` directories of both
+  variants after patch `0019`, which rebuilt `cp.x`. The numbers above are
+  those of the last run of each directory.
 - The tests are run and compared by QE's own test code (`testcode`). One
   check is added by `scripts/testcode_win.py`: a test fails when its output
   has an error message of QE ("Error in routine") that the reference output
@@ -311,7 +327,8 @@ Every change is built and tested again by `.github/workflows/build.yml` on
 GitHub's Windows runners (4 CPUs): everything above for the OpenMP variant;
 for the MPI variant, 2 processes and without the long EPW directories, to
 stay inside the time limit of a job. The summary and every unexpected failure
-are shown on the page of the run.
+are shown on the page of the run, and the log of the job has the last lines
+that the program of each such test printed.
 
 A package is kept as an artifact only if the smoke test and the tests passed
 in that run, and a release publishes these artifacts without building again.

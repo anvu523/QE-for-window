@@ -1,0 +1,19 @@
+diff --git a/CPV/src/cg_sub.f90 b/CPV/src/cg_sub.f90
+index 3c730d1..000b775 100644
+--- a/CPV/src/cg_sub.f90
++++ b/CPV/src/cg_sub.f90
+@@ -1111,8 +1111,12 @@ contains
+       b = dene0
+       a = (ene1 - b*passop - c)/(passop**2.d0)
+ 
+-      passo = -b/(2.d0*a)
+-      if (a .lt. 0.d0) then
++      if (a .gt. 0.d0) then
++         passo = -b/(2.d0*a)
++      else
++         ! no parabola with a minimum. This includes a = 0: near convergence
++         ! the three values differ by rounding errors only, and -b/(2a) would
++         ! be infinite
+          if (ene1 .lt. ene0) then
+             passo = passop
+          else

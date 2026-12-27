@@ -19,6 +19,9 @@ New since v7.6.1:
   `OMP_NUM_THREADS` the OpenMP package now uses one thread for each physical
   core.
 - The plugins, Environ, ELPA, HDF5, OS-CDFT and the `Doc` folder.
+- `cp.x` with `electron_dynamics = 'cg'`: a bug of QE 7.6 in the line search
+  is fixed. In rare runs the last minimization of a run took an infinite step
+  and ended in NaN.
 - Wavefunctions and charge density are now HDF5 files (`.hdf5`). The `.dat`
   files written by the packages v7.6 and v7.6.1 are not read: run the scf
   calculation again.

@@ -105,6 +105,8 @@ done
 exec mpiexec "${args[@]}"
 EOF
 export PATH="$TESTS/shims:$PATH"
+# the computer, for the record of a run (nproc alone would print OMP_NUM_THREADS)
+echo "processor: $(grep -m 1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//; s/ *$//'), $(nproc --all) logical processors"
 
 # --- unit tests
 if [ $# -eq 0 ]; then

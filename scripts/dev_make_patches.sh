@@ -70,6 +70,7 @@ mk 0015-xml-pseudo-projectors    Modules/qes_read_module.f90 Modules/qes_bcast_m
 mk 0016-fft-openmp-threads       FFTXlib/src/fft_scalar.FFTW3.f90
 mk 0017-default-threads          Modules/environment.f90 UtilXlib/c_ncores.c UtilXlib/CMakeLists.txt
 mkplugin 0018-d3q-zgemm-arguments d3q thermal2/fc3_interp.f90
+mk 0019-cp-cg-line-search        CPV/src/cg_sub.f90
 mkenviron 0001-wall-clock        UtilXlib/cptimer.c
 mkenviron 0002-fft-without-mpi   src/cell.f90
 mkelpa 0001-fortran-dependencies fdep/fortran_dependencies.mk
