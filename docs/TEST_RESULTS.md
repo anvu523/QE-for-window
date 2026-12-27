@@ -144,13 +144,35 @@ compares still depends on that when the SCF cycle ends:
   is random numbers only. The OpenMP variant gives 0.048505.
 
 **Tests that pass or fail from one run to the next.** Two runs of the same
-program with the same input do not give the same numbers to the last digit
-here. The total energy of the 12-atom cell of the OS-CDFT tests, without
+program with the same input do not give the same numbers to the last digit.
+The total energy of the 12-atom cell of the OS-CDFT tests, without
 constraint, was -361.3583188608609, -361.3583188608616, -361.3583188608518
 and -361.3583188608518 Ha in four runs of the OpenMP variant with one thread:
 13 digits agree. (Two atoms of silicon gave the same 16 digits in five runs
 of the OpenMP variant; with 2 MPI processes the last digit changed.)
-Where these differences come from has not been investigated. They do not
+
+The reason is in QE, not in Windows. QE makes its FFTW plans with
+`FFTW_MEASURE` (`FFTXlib/src/fft_scalar.FFTW3.f90`): at the start of a run,
+FFTW times several ways to do each transform and keeps the fastest. Which one
+wins changes from run to run, and each of them rounds differently. `cp.x` and
+`pw.x` built for this check from the same source, but with `FFTW_ESTIMATE` in
+that file (FFTW then chooses without timing), repeat themselves digit for
+digit:
+
+| Different results in repeated runs | Programs of the packages | Built with `FFTW_ESTIMATE` |
+|---|---|---|
+| `cp.x`, `cp_sio2 - sio2-us-lda-cg.in`, OpenMP variant, one thread | 8 in 8 runs | 1 in 8 runs |
+| the same, 2 MPI processes | 128 in 128 runs | 1 in 8 runs |
+| `pw.x`, the 12-atom cell, OpenMP variant, one thread | 2 in 4 runs | 1 in 4 runs |
+| the same, 2 MPI processes | 4 in 4 runs | 1 in 4 runs |
+
+For `cp.x` a result is every number that the run prints with 10 or more
+decimals (1036 numbers), for `pw.x` the total energy in the XML file (16
+digits). Windows also loads a program at other addresses in every run; the
+programs built with `FFTW_ESTIMATE` are loaded like that too, so this does
+not change the numbers.
+
+The packages keep `FFTW_MEASURE`, as QE has it. The differences do not
 matter for a result, but a calculation that amplifies them takes another path
 in every run.
 
