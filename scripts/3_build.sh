@@ -54,6 +54,9 @@ fi
 
 # --- Quantum ESPRESSO
 echo ">>> Quantum ESPRESSO $QE_VERSION ($QE_VARIANT)"
+# FoX makes some of its Fortran files with m4. Without m4, CMake only warns,
+# and stops later because it cannot find those files
+command -v m4 > /dev/null || { echo "ERROR: m4 is not installed: run scripts/1_setup_msys2.sh" >&2; exit 1; }
 if [ "$QE_VARIANT" = mpi ]; then
   # "USE mpi", not mpif.h: QE includes mpif.h inside modules, and MSYS2's
   # Microsoft MPI library has MPI_IN_PLACE, MPI_STATUS_IGNORE... only for the

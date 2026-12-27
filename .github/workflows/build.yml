@@ -88,8 +88,9 @@ jobs:
           mkdir -p ci-logs/environ ci-logs/elpa
           cp "$ENVIRON_ROOT"/*.log ci-logs/environ/ 2>/dev/null || true
           cp "$WORK"/elpa-build/*.log ci-logs/elpa/ 2>/dev/null || true
-          # output of the tests that failed
-          grep -lE '\*\*FAILED\*\*' "$TESTS"/logs/*.log 2>/dev/null | while read -r log; do
+          # output of the tests that failed (none, or no logs at all when the
+          # job stopped before the tests: grep's status must not fail the step)
+          { grep -lE '\*\*FAILED\*\*' "$TESTS"/logs/*.log 2>/dev/null || true; } | while read -r log; do
             t=$(basename "$log" .log); out=$GITHUB_WORKSPACE/ci-logs/failed/$t; mkdir -p "$out"
             case "$t" in
               plugins)   (cd "$TESTS/plugins" && cp --parents */*.out */*.err "$out/") 2>/dev/null || true; continue ;;
@@ -98,6 +99,8 @@ jobs:
             esac
             cp "$d"/test.out.* "$d"/test.err.* "$d"/CRASH "$out/" 2>/dev/null || true
           done
+          # how full the disk of the build is, for the record
+          df -h "$WORK" 2>/dev/null | tail -n 1 || true
 
       - uses: actions/upload-artifact@v7
         if: always()
