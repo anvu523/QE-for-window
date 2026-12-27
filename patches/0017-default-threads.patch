@@ -1,0 +1,120 @@
+diff --git a/Modules/environment.f90 b/Modules/environment.f90
+index 25a74a8..6bbd98d 100644
+--- a/Modules/environment.f90
++++ b/Modules/environment.f90
+@@ -64,6 +64,9 @@ CONTAINS
+       READ(env_maxdepth,'(I3)',iostat=ios) max_depth
+       IF (ios == 0 ) CALL set_trace_max_depth( max_depth )
+     END IF
++#endif
++#if defined(_OPENMP) && defined(_WIN32)
++    CALL default_threads()
+ #endif
+     ! ... use ".FALSE." to disable all clocks except the total cpu time clock
+     ! ... use ".TRUE."  to enable clocks
+@@ -135,6 +138,39 @@ CONTAINS
+ 
+   !==-----------------------------------------------------------------------==!
+ 
++#if defined(_OPENMP) && defined(_WIN32)
++  SUBROUTINE default_threads( )
++    !! Windows, if OMP_NUM_THREADS is not set: OpenMP would start one thread
++    !! for every hardware thread of the processor. One thread for every core
++    !! is faster; with MPI one thread, because each process starts its own.
++    !
++    USE iso_c_binding, ONLY: c_int
++    INTERFACE
++       FUNCTION c_ncores() BIND(C, name="c_ncores")
++         IMPORT :: c_int
++         INTEGER(c_int) :: c_ncores
++       END FUNCTION c_ncores
++    END INTERFACE
++    INTEGER, EXTERNAL :: omp_get_max_threads
++    CHARACTER(LEN=8) :: val
++    INTEGER :: stat, nthreads
++    !
++    CALL get_environment_variable( 'OMP_NUM_THREADS', val, STATUS=stat )
++    ! 0: the variable is set, -1: it is set and longer than val
++    IF ( stat == 0 .OR. stat == -1 ) RETURN
++#if defined(__MPI)
++    nthreads = 1
++#else
++    nthreads = c_ncores()
++#endif
++    IF ( nthreads > 0 .AND. nthreads < omp_get_max_threads() ) &
++       CALL omp_set_num_threads( nthreads )
++    !
++  END SUBROUTINE default_threads
++#endif
++  !
++  !==-----------------------------------------------------------------------==!
++  !
+   SUBROUTINE environment_end( code_in )
+     ! next line for back-compatibility
+     CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: code_in
+diff --git a/UtilXlib/CMakeLists.txt b/UtilXlib/CMakeLists.txt
+index f57c62a..03a3871 100644
+--- a/UtilXlib/CMakeLists.txt
++++ b/UtilXlib/CMakeLists.txt
+@@ -26,6 +26,7 @@ set(src_util_c
+     cptimer.c
+     copy.c
+     c_mkdir.c
++    c_ncores.c
+     eval_infix.c
+     fletcher32.c
+     md5.c
+diff --git a/UtilXlib/c_ncores.c b/UtilXlib/c_ncores.c
+new file mode 100644
+index 0000000..37fb0da
+--- /dev/null
++++ b/UtilXlib/c_ncores.c
+@@ -0,0 +1,48 @@
++/*
++  Copyright (C) Quantum ESPRESSO group
++  This file is distributed under the terms of the
++  GNU General Public License. See the file `License'
++  in the root directory of the present distribution,
++  or http://www.gnu.org/copyleft/gpl.txt .
++*/
++
++/*
++  c_ncores returns the number of processor cores of the computer (two
++  hardware threads of one core count once), or 0 if it is not known.
++*/
++
++#if defined(_WIN32)
++
++#include <windows.h>
++#include <stdlib.h>
++
++int c_ncores(void)
++{
++  DWORD len = 0, pos = 0;
++  char *buf;
++  int n = 0;
++
++  GetLogicalProcessorInformationEx(RelationProcessorCore, NULL, &len);
++  if (len == 0 || (buf = malloc(len)) == NULL)
++    return 0;
++  if (GetLogicalProcessorInformationEx(RelationProcessorCore,
++        (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) buf, &len))
++    while (pos < len) {
++      PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX p =
++        (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) (buf + pos);
++      if (p->Relationship == RelationProcessorCore)
++        n++;
++      pos += p->Size;
++    }
++  free(buf);
++  return n;
++}
++
++#else
++
++int c_ncores(void)
++{
++  return 0;
++}
++
++#endif

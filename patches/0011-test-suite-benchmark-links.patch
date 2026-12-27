@@ -1,0 +1,13 @@
+diff --git a/test-suite/CMakeLists.txt b/test-suite/CMakeLists.txt
+index a144422..b4b85b2 100644
+--- a/test-suite/CMakeLists.txt
++++ b/test-suite/CMakeLists.txt
+@@ -123,7 +123,7 @@ foreach(test_category IN LISTS qe_test_categories)
+           while (NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${subfolder_name}/benchmark.out.git.inp=${test_input_file}.args=${TESTSUITE_ARGS} AND TESTSUITE_ARGS LESS 50)
+             math(EXPR TESTSUITE_ARGS "${TESTSUITE_ARGS} + 1")
+           endwhile()
+-          if (TESTSUITE_ARGS EQUAL 10)
++          if (NOT TESTSUITE_ARGS LESS 50)
+             #message("Reference output not found for test ${subfolder_name}/${test_input_file}")
+             continue()
+           endif()

@@ -1,0 +1,60 @@
+diff --git a/external/d3q/src/cmdline_param.f90 b/external/d3q/src/cmdline_param.f90
+index 955d4be..8a6e502 100644
+--- a/external/d3q/src/cmdline_param.f90
++++ b/external/d3q/src/cmdline_param.f90
+@@ -177,13 +177,24 @@ MODULE cmdline_param_module
+   FUNCTION cmdline_check_any()
+     IMPLICIT NONE
+     LOGICAL :: cmdline_check_any
+-    INTEGER :: i,first, last
++    INTEGER :: i,first, last, alen
++    CHARACTER(len=:),ALLOCATABLE :: arg
+     !
+     ! On first call, allocate the space and read in the command line
+     IF(length<0) THEN
+-      CALL GET_COMMAND(length=length)
+-      ALLOCATE(character(length) :: command)
+-      CALL GET_COMMAND(command=command)
++      ! The arguments only, after an "x" in the place of the name of the
++      ! program. GET_COMMAND gives that name as the program was started, with
++      ! its folders (a Windows shell always passes them), and a "-" or a blank
++      ! in it, as in C:\qe-7.6-omp\bin, was taken for an option
++      command = "x"
++      DO i = 1, COMMAND_ARGUMENT_COUNT()
++        CALL GET_COMMAND_ARGUMENT(i, length=alen)
++        ALLOCATE(character(alen) :: arg)
++        IF(alen>0) CALL GET_COMMAND_ARGUMENT(i, arg)
++        command = command//" "//arg
++        DEALLOCATE(arg)
++      ENDDO
++      length = LEN(command)
+     ENDIF
+     cmdline_check_any = .false.
+     DO i = 1,length
+@@ -275,7 +286,9 @@ MODULE cmdline_param_module
+         EXIT SCAN_COMMAND
+         !
+       END IF
+-      IF(command(i:i) == ' ') start = .true.
++      ! an option begins after a blank: "-d" inside a word, such as the name
++      ! of a file or folder (my-data), is not one
++      start = (command(i:i) == ' ')
+     ENDDO &
+     SCAN_COMMAND
+     !
+@@ -322,6 +335,7 @@ MODULE cmdline_param_module
+   END FUNCTION
+   !
+   SUBROUTINE cmdline_to_namelist(nname, nunit)
++    USE upf_utils, ONLY : matches
+     IMPLICIT NONE
+     CHARACTER(len=*),INTENT(in) :: nname
+     INTEGER,INTENT(in) :: nunit
+@@ -329,7 +343,6 @@ MODULE cmdline_param_module
+     CHARACTER(len=512) :: argv, cdummy
+     REAL(dp) :: rdummy
+     LOGICAL  :: ldummy
+-    LOGICAL, EXTERNAL :: matches
+     nargs = COMMAND_ARGUMENT_COUNT()
+ 
+     WRITE(nunit,*) "&"//TRIM(ADJUSTL(nname))

@@ -1,0 +1,42 @@
+diff --git a/Modules/qes_bcast_module.f90 b/Modules/qes_bcast_module.f90
+index 8d29b0c..df6d08a 100644
+--- a/Modules/qes_bcast_module.f90
++++ b/Modules/qes_bcast_module.f90
+@@ -3306,8 +3306,11 @@ MODULE qes_bcast_module
+     IF (obj%nbeta_ispresent) &
+       CALL mp_bcast(obj%nbeta, ionode_id, comm)
+     CALL mp_bcast(obj%l_ispresent, ionode_id, comm)
+-    IF (obj%l_ispresent) &
++    IF (obj%l_ispresent) THEN
++      ! one value for each of the nbeta projectors
++      IF (.NOT.ionode) ALLOCATE(obj%l(obj%nbeta))
+       CALL mp_bcast(obj%l, ionode_id, comm)
++    END IF
+     CALL mp_bcast(obj%pseudoPath, ionode_id, comm)
+     !
+   END SUBROUTINE qes_bcast_pseudoPath
+diff --git a/Modules/qes_read_module.f90 b/Modules/qes_read_module.f90
+index 8595860..b20d5b9 100644
+--- a/Modules/qes_read_module.f90
++++ b/Modules/qes_read_module.f90
+@@ -14903,11 +14903,15 @@ MODULE qes_read_module
+       obj%nbeta_ispresent = .FALSE.
+     END IF
+     ! 
+-    IF (hasAttribute(xml_node, "l")) THEN
+-      CALL extractDataAttribute(xml_node, "l", obj%l)
+-      obj%l_ispresent = .TRUE.
+-    ELSE
+-      obj%l_ispresent = .FALSE.
++    ! "l" holds one value for each of the nbeta projectors. The array has to
++    ! exist before it is read: extractDataAttribute does not allocate it
++    obj%l_ispresent = .FALSE.
++    IF (hasAttribute(xml_node, "l") .AND. obj%nbeta_ispresent) THEN
++      IF (obj%nbeta > 0) THEN
++        ALLOCATE (obj%l(obj%nbeta))
++        CALL extractDataAttribute(xml_node, "l", obj%l)
++        obj%l_ispresent = .TRUE.
++      END IF
+     END IF
+     !
+     !

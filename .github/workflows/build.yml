@@ -1,6 +1,8 @@
-# Build both variants from scratch on a clean Windows machine, run QE's own
-# tests and keep the standalone packages as artifacts. A tag "v..." publishes
-# the packages of the newest run of this workflow: see release.yml.
+# Build both variants from scratch on a clean Windows machine (QE with its
+# plugins, Environ, and ELPA for the MPI variant), run the tests that come
+# with these sources and keep the standalone packages as artifacts. A tag
+# "v..." publishes the packages of the newest run of this workflow: see
+# release.yml.
 name: build
 
 on:
@@ -60,7 +62,7 @@ jobs:
       - name: Toolchain and libraries
         run: bash scripts/1_setup_msys2.sh
 
-      - name: QE source and patches
+      - name: Sources and patches
         run: bash scripts/2_get_source.sh
 
       - name: Build
@@ -72,7 +74,7 @@ jobs:
       - name: Smoke test of the package without MSYS2
         run: bash scripts/6_smoke_test.sh
 
-      - name: Unit tests and test-suite
+      - name: Unit tests, test-suites of QE and Environ, plugin checks
         run: bash scripts/4_test.sh
 
       - name: Collect logs
@@ -82,11 +84,19 @@ jobs:
           mkdir -p ci-logs
           cp -r "$TESTS/logs" "$TESTS/summary.txt" ci-logs/ 2>/dev/null || true
           cp "$BLD/CMakeFiles/CMakeConfigureLog.yaml" ci-logs/ 2>/dev/null || true
+          # logs of the builds of Environ and ELPA
+          mkdir -p ci-logs/environ ci-logs/elpa
+          cp "$ENVIRON_ROOT"/*.log ci-logs/environ/ 2>/dev/null || true
+          cp "$WORK"/elpa-build/*.log ci-logs/elpa/ 2>/dev/null || true
           # output of the tests that failed
-          cd "$TESTS/test-suite" 2>/dev/null || exit 0
           grep -lE '\*\*FAILED\*\*' "$TESTS"/logs/*.log 2>/dev/null | while read -r log; do
-            d=$(basename "$log" .log); mkdir -p "$GITHUB_WORKSPACE/ci-logs/failed/$d"
-            cp "$d"/test.out.* "$d"/test.err.* "$d"/CRASH "$GITHUB_WORKSPACE/ci-logs/failed/$d/" 2>/dev/null || true
+            t=$(basename "$log" .log); out=$GITHUB_WORKSPACE/ci-logs/failed/$t; mkdir -p "$out"
+            case "$t" in
+              plugins)   (cd "$TESTS/plugins" && cp --parents */*.out */*.err "$out/") 2>/dev/null || true; continue ;;
+              environ-*) d=$TESTS/environ-suite/${t#environ-} ;;
+              *)         d=$TESTS/test-suite/$t ;;
+            esac
+            cp "$d"/test.out.* "$d"/test.err.* "$d"/CRASH "$out/" 2>/dev/null || true
           done
 
       - uses: actions/upload-artifact@v7

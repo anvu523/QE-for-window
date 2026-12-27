@@ -1,0 +1,290 @@
+diff --git a/FFTXlib/src/fft_scalar.FFTW3.f90 b/FFTXlib/src/fft_scalar.FFTW3.f90
+index 8fedf50..ee0b4e2 100644
+--- a/FFTXlib/src/fft_scalar.FFTW3.f90
++++ b/FFTXlib/src/fft_scalar.FFTW3.f90
+@@ -36,6 +36,9 @@
+ ! ...   Local Parameter
+ #if defined(_OPENMP)
+        LOGICAL :: threads_initialized = .false.
++       ! Transforms of fewer points than this are done by one thread: starting
++       ! the threads takes as long as a transform of some ten thousand points
++       INTEGER, PARAMETER :: nthreads_min_points = 64000
+ #endif
+ #include "fftw3.f03"
+ 
+@@ -62,6 +65,25 @@
+ #endif
+    END SUBROUTINE initialize_threads
+ 
++   SUBROUTINE plan_with_threads(npoints)
++      !! Sets the number of threads of the plans that are created next: all
++      !! threads for transforms of npoints points if these are enough, else one.
++      !! npoints = 0 for the plans of single sticks and planes, which a thread
++      !! of FFTW must never split: a transform of one stick is much shorter
++      !! than the time that the threads take to start
++      implicit none
++      integer, intent(in) :: npoints
++#if defined(_OPENMP)
++      integer, external :: omp_get_max_threads
++      !
++      if (npoints >= nthreads_min_points) then
++         call fftw_plan_with_nthreads(omp_get_max_threads())
++      else
++         call fftw_plan_with_nthreads(1)
++      endif
++#endif
++   END SUBROUTINE plan_with_threads
++
+ !
+ !=----------------------------------------------------------------------=!
+ !
+@@ -167,6 +189,7 @@
+        !
+        IF( C_ASSOCIATED(fw_planz( icurrent)) ) CALL fftw_destroy_plan( fw_planz( icurrent) )
+        IF( C_ASSOCIATED(bw_planz( icurrent)) ) CALL fftw_destroy_plan( bw_planz( icurrent) )
++       CALL plan_with_threads( nsl*nz )
+        idir = -1
+        fw_planz(icurrent) = fftw_plan_many_dft(1, (/nz/), nsl, c_test, &
+             (/SIZE(c)/), 1, ldz, cout, (/SIZE(cout)/), 1, ldz, idir, FFTW_MEASURE)
+@@ -322,6 +345,8 @@
+        IF ( ldx /= nx .OR. ldy /= ny ) THEN
+           IF( C_ASSOCIATED(fw_plan(2,icurrent)) )  CALL fftw_destroy_plan( fw_plan(2,icurrent) )
+           IF( C_ASSOCIATED(bw_plan(2,icurrent)) )  CALL fftw_destroy_plan( bw_plan(2,icurrent) )
++          ! these plans are executed once for every plane and column
++          CALL plan_with_threads( 0 )
+           idir = -1
+           fw_plan(2,icurrent) = fftw_plan_many_dft(1, (/ny/), 1, f_test(1:), &
+                (/ldx*ldy/), ldx, 1, f_test(1:), (/ldx*ldy/), ldx, 1, idir, &
+@@ -344,6 +369,7 @@
+        ELSE
+           IF( C_ASSOCIATED(fw_plan( 1, icurrent)) ) CALL fftw_destroy_plan( fw_plan( 1, icurrent) )
+           IF( C_ASSOCIATED(bw_plan( 1, icurrent)) ) CALL fftw_destroy_plan( bw_plan( 1, icurrent) )
++          CALL plan_with_threads( nx*ny*nzl )
+           idir = -1
+           fw_plan(1, icurrent) = fftw_plan_many_dft(2, (/ny, nx/), nzl,&
+                f_test(1:), (/ldy, ldx/), 1, ldx*ldy, f_test(1:), (/ldy, ldx/), 1, ldx*ldy, idir,&
+@@ -469,6 +495,7 @@
+        !
+        ALLOCATE(f_test,mold=f)
+        !
++       CALL plan_with_threads( nx*ny*nz )
+        idir = -1
+        fw_plan(icurrent) = fftw_plan_dft_3d(nz, ny, nx, f_test(1:), f_test(1:), idir, FFTW_MEASURE)
+        idir =  1
+@@ -527,8 +554,12 @@ SUBROUTINE cfft3ds (f, nx, ny, nz, ldx, ldy, ldz, howmany, isign, &
+ 
+   TYPE(C_PTR), SAVE :: fw_plan ( 3, ndims ) = C_NULL_PTR
+   TYPE(C_PTR), SAVE :: bw_plan ( 3, ndims ) = C_NULL_PTR
++#if defined(_OPENMP)
++  INTEGER, EXTERNAL :: omp_get_max_threads, omp_get_num_threads, omp_get_thread_num
++  LOGICAL, EXTERNAL :: omp_in_parallel
++#endif
+ 
+-  tscale = 1.0_DP
++  tscale = 1.0_DP / (nx * ny * nz)
+ 
+      IF( ny /= ldy ) &
+        CALL fftx_error__(' cfft3ds ', ' wrong dimensions: ny /= ldy ', 1 )
+@@ -550,87 +581,102 @@ SUBROUTINE cfft3ds (f, nx, ny, nz, ldx, ldy, ldz, howmany, isign, &
+ 
+      END IF
+ 
+-     IF ( isign > 0 ) THEN
+-
+-        !
+-        !  k-direction ...
+-        !
+-
+-        incx1 = ldx * ldy;  incx2 = 1;  m = 1
+-
+-        do i =1, nx
+-           do j =1, ny
+-              ii = i + ldx * (j-1)
+-              if ( do_fft_z(ii) > 0) then
+-                 call fftw_execute_dft( bw_plan( 3, ip), f( ii:), f( ii:) )
+-              end if
+-           end do
+-        end do
+-
+-        !
+-        !  ... j-direction ...
+-        !
+-
+-        incx1 = ldx;  incx2 = ldx*ldy;  m = nz
+-
+-        do i = 1, nx
+-           if ( do_fft_y( i ) == 1 ) then
+-             call fftw_execute_dft( bw_plan( 2, ip), f( i: ), f( i: ) )
+-           endif
+-        enddo
+-
+-        !
+-        !  ... i - direction
+-        !
+-
+-        incx1 = 1;  incx2 = ldx;  m = ldy*nz
+-
+-        call fftw_execute_dft( bw_plan( 1, ip), f( 1: ), f( 1: ) )
+-
++     !
++     !   The transforms of the sticks are independent of each other, and so
++     !   are those of the planes: the OpenMP threads share them, each thread
++     !   executing plans that are made for one thread. (FFTW cannot do it: it
++     !   would start its threads once for every stick.)
++     !
++#if defined(_OPENMP)
++     IF ( nx*ny*nz >= nthreads_min_points .AND. omp_get_max_threads() > 1 &
++          .AND. .NOT. omp_in_parallel() ) THEN
++!$omp parallel default(shared)
++        CALL sticks_and_planes( omp_get_thread_num(), omp_get_num_threads() )
++!$omp end parallel
+      ELSE
+-
+-        !
+-        !  i - direction ...
+-        !
+-
+-        incx1 = 1;  incx2 = ldx;  m = ldy*nz
+-
+-        call fftw_execute_dft( fw_plan( 1, ip), f( 1: ), f( 1: ) )
+-
+-        !
+-        !  ... j-direction ...
+-        !
+-
+-        incx1 = ldx;  incx2 = ldx*ldy;  m = nz
+-
+-        do i = 1, nx
+-           if ( do_fft_y ( i ) == 1 ) then
+-             call fftw_execute_dft( fw_plan( 2, ip), f( i: ), f( i: ) )
+-           endif
+-        enddo
+-
+-        !
+-        !  ... k-direction
+-        !
+-
+-        incx1 = ldx * ny;  incx2 = 1;  m = 1
+-
+-        do i = 1, nx
+-           do j = 1, ny
+-              ii = i + ldx * (j-1)
+-              if ( do_fft_z ( ii) > 0) then
+-                 call fftw_execute_dft( fw_plan( 3, ip), f(ii:), f(ii:) )
+-              end if
+-           end do
+-        end do
+-
+-        f(1:ldx * ldy * nz) = f(1:ldx * ldy * nz) * (1.0_DP/(nx * ny * nz))
+-
++        CALL sticks_and_planes( 0, 1 )
+      END IF
++#else
++     CALL sticks_and_planes( 0, 1 )
++#endif
+      RETURN
+ 
+    CONTAINS
+ 
++     SUBROUTINE sticks_and_planes( it, nt )
++       !  the part of thread it (0, ..., nt-1) out of nt threads
++       implicit none
++       INTEGER, INTENT(IN) :: it, nt
++       INTEGER :: i, j, k, ii, k1, k2
++       !
++       !  the planes of this thread
++       k1 = ( nz * it ) / nt + 1
++       k2 = ( nz * (it+1) ) / nt
++       !
++       IF ( isign > 0 ) THEN
++          !
++          !  k-direction: the sticks, one row in y for each thread in turn
++          !  (the sticks are all in a few rows) ...
++          !
++          DO j = 1 + it, ny, nt
++             DO i = 1, nx
++                ii = i + ldx * (j-1)
++                IF ( do_fft_z(ii) > 0 ) &
++                   CALL fftw_execute_dft( bw_plan( 3, ip), f( ii:), f( ii:) )
++             END DO
++          END DO
++          IF ( nt > 1 ) THEN
++!$omp barrier
++          END IF
++          !
++          !  ... j-direction, then i-direction, plane by plane
++          !
++          DO k = k1, k2
++             ii = ldx * ldy * (k-1)
++             DO i = 1, nx
++                IF ( do_fft_y( i ) == 1 ) &
++                   CALL fftw_execute_dft( bw_plan( 2, ip), f( ii+i: ), f( ii+i: ) )
++             END DO
++             CALL fftw_execute_dft( bw_plan( 1, ip), f( ii+1: ), f( ii+1: ) )
++          END DO
++          !
++       ELSE
++          !
++          !  i-direction, then j-direction, plane by plane ...
++          !
++          DO k = k1, k2
++             ii = ldx * ldy * (k-1)
++             CALL fftw_execute_dft( fw_plan( 1, ip), f( ii+1: ), f( ii+1: ) )
++             DO i = 1, nx
++                IF ( do_fft_y( i ) == 1 ) &
++                   CALL fftw_execute_dft( fw_plan( 2, ip), f( ii+i: ), f( ii+i: ) )
++             END DO
++          END DO
++          IF ( nt > 1 ) THEN
++!$omp barrier
++          END IF
++          !
++          !  ... k-direction
++          !
++          DO j = 1 + it, ny, nt
++             DO i = 1, nx
++                ii = i + ldx * (j-1)
++                IF ( do_fft_z(ii) > 0 ) &
++                   CALL fftw_execute_dft( fw_plan( 3, ip), f( ii:), f( ii:) )
++             END DO
++          END DO
++          IF ( nt > 1 ) THEN
++!$omp barrier
++          END IF
++          !
++          DO k = k1, k2
++             ii = ldx * ldy * (k-1)
++             f(ii+1 : ii+ldx*ldy) = f(ii+1 : ii+ldx*ldy) * tscale
++          END DO
++          !
++       END IF
++     END SUBROUTINE sticks_and_planes
++
+      SUBROUTINE lookup()
+        implicit none
+      ip = -1
+@@ -665,17 +711,20 @@ SUBROUTINE cfft3ds (f, nx, ny, nz, ldx, ldy, ldz, howmany, isign, &
+        !
+        ALLOCATE(f_test, mold=f)
+        !
++       ! plans for one thread: 1 = the rows along x of one plane, 2 = one
++       ! column along y of one plane, 3 = one stick along z
++       CALL plan_with_threads( 0 )
+        idir = -1
+-       fw_plan(1, icurrent) = fftw_plan_many_dft(1, (/nx/), ny*nz, f_test(1:), (/ldz, ldy, ldx/), 1, ldx, &
++       fw_plan(1, icurrent) = fftw_plan_many_dft(1, (/nx/), ny, f_test(1:), (/ldz, ldy, ldx/), 1, ldx, &
+             f_test(1:), (/ldz, ldy, ldx/), 1, ldx, idir, FFTW_MEASURE)
+        idir = 1
+-       bw_plan(1, icurrent) = fftw_plan_many_dft(1, (/nx/), ny*nz, f_test(1:), (/ldz, ldy, ldx/), 1, ldx, &
++       bw_plan(1, icurrent) = fftw_plan_many_dft(1, (/nx/), ny, f_test(1:), (/ldz, ldy, ldx/), 1, ldx, &
+             f_test(1:), (/ldz, ldy, ldx/), 1, ldx, idir, FFTW_MEASURE)
+        idir = -1
+-       fw_plan(2, icurrent) = fftw_plan_many_dft(1, (/ny/), nz, f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, &
++       fw_plan(2, icurrent) = fftw_plan_many_dft(1, (/ny/), 1, f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, &
+             f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, idir, FFTW_MEASURE)
+        idir = 1
+-       bw_plan(2, icurrent) = fftw_plan_many_dft(1, (/ny/), nz, f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, &
++       bw_plan(2, icurrent) = fftw_plan_many_dft(1, (/ny/), 1, f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, &
+             f_test(1:), (/ldz, ldy, ldx/), ldx, ldx*ldy, idir, FFTW_MEASURE)
+        idir = -1
+        fw_plan(3, icurrent) = fftw_plan_many_dft(1, (/nz/), 1, f_test(1:), (/ldz, ldy, ldx/), ldx*ldy, 1, &

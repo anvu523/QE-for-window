@@ -1,0 +1,123 @@
+--- a/src/elpa_index.c
++++ b/src/elpa_index.c
+@@ -485,11 +485,18 @@
+                       ((elpa_index_int_entry_t *) b)->base.name);
+ }
+ 
++/* the element count of lfind() is an unsigned int in the Windows C runtime */
++#ifdef _WIN32
++#define ELPA_LFIND_COUNT_T unsigned int
++#else
++#define ELPA_LFIND_COUNT_T size_t
++#endif
++
+ #define IMPLEMENT_FIND_ENTRY(TYPE, ...) \
+         static int find_##TYPE##_entry(char *name) { \
+                 elpa_index_##TYPE##_entry_t *entry; \
+                 elpa_index_##TYPE##_entry_t key = { .base = {.name = name} } ; \
+-                size_t nmembers = nelements(TYPE##_entries); \
++                ELPA_LFIND_COUNT_T nmembers = nelements(TYPE##_entries); \
+                 entry = lfind((const void*) &key, (const void *) TYPE##_entries, &nmembers, sizeof(elpa_index_##TYPE##_entry_t), compar); \
+                 if (entry) { \
+                         return (entry - &TYPE##_entries[0]); \
+--- a/src/ftimings/resident_set_size.c
++++ b/src/ftimings/resident_set_size.c
+@@ -30,5 +30,9 @@
+ 		return (size_t)0L;	  /* Can't read? */
+ 	}
+ 	fclose(fp);
++#ifdef _WIN32
++	return 0L;	  /* no /proc on Windows: not available */
++#else
+ 	return rss * sysconf( _SC_PAGESIZE);
++#endif
+ }
+--- a/src/ftimings/virtual_memory.c
++++ b/src/ftimings/virtual_memory.c
+@@ -31,5 +31,9 @@
+ 		return (size_t)0L;	  /* Can't read? */
+ 	}
+ 	fclose(fp);
++#ifdef _WIN32
++	return 0L;	  /* no /proc on Windows: not available */
++#else
+ 	return rss * sysconf( _SC_PAGESIZE);
++#endif
+ }
+--- a/src/elpa_generalized/gpu_vendor_agnostic_layer.c
++++ b/src/elpa_generalized/gpu_vendor_agnostic_layer.c
+@@ -52,7 +52,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#ifdef _WIN32
++#include <malloc.h>   /* alloca() */
++#else
+ #include <alloca.h>
++#endif
+ #include <complex.h>
+ 
+ #include "config-f90.h"
+--- a/test/shared/GPU/test_gpu_vendor_agnostic_layerFunctions.c
++++ b/test/shared/GPU/test_gpu_vendor_agnostic_layerFunctions.c
+@@ -52,7 +52,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#ifdef _WIN32
++#include <malloc.h>   /* alloca() */
++#else
+ #include <alloca.h>
++#endif
+ #include <complex.h>
+ 
+ #include "./test_gpu_vendor_agnostic_layerFunctions.h"
+--- a/src/helpers/aligned_mem.F90
++++ b/src/helpers/aligned_mem.F90
+@@ -46,6 +46,39 @@
+ module aligned_mem
+   use, intrinsic :: iso_c_binding
+ 
++#ifdef _WIN32
++  ! The Windows C runtime has no posix_memalign(): aligned memory comes from
++  ! _aligned_malloc() and has to be released with _aligned_free()
++  interface
++    function win_aligned_malloc(size, alignment) result(ptr) bind(C, name="_aligned_malloc")
++      import c_size_t, c_ptr
++      type(c_ptr) :: ptr
++      integer(kind=c_size_t), intent(in), value :: size, alignment
++    end function
++  end interface
++
++  interface
++    subroutine free(ptr) bind(C, name="_aligned_free")
++      import c_ptr
++      type(c_ptr), value :: ptr
++    end subroutine
++  end interface
++
++  contains
++
++    function posix_memalign(memptr, alignment, size) result(error)
++      integer(kind=c_int) :: error
++      type(c_ptr), intent(inout) :: memptr
++      integer(kind=c_intptr_t), intent(in), value :: alignment, size
++
++      memptr = win_aligned_malloc(int(size, kind=c_size_t), int(alignment, kind=c_size_t))
++      if (c_associated(memptr)) then
++        error = 0_c_int
++      else
++        error = 12_c_int ! ENOMEM
++      endif
++    end function
++#else
+   interface
+     function posix_memalign(memptr, alignment, size) result(error) bind(C, name="posix_memalign")
+       import c_int, c_intptr_t, c_ptr
+@@ -61,5 +94,6 @@
+       type(c_ptr), value :: ptr
+     end subroutine
+   end interface
++#endif
+ 
+ end module

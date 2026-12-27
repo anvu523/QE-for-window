@@ -1,0 +1,31 @@
+diff --git a/src/cell.f90 b/src/cell.f90
+index bbb6588..8c4e9bc 100644
+--- a/src/cell.f90
++++ b/src/cell.f90
+@@ -435,8 +435,15 @@ CONTAINS
+         CALL recips(at(1, 1), at(1, 2), at(1, 3), bg(1, 1), bg(1, 2), bg(1, 3))
+         ! calculate the reciprocal lattice vectors
+         !
++        ! Without MPI the scatter steps of the parallel FFT driver do nothing, so the
++        ! descriptor has to be a serial one (plain 3D FFT, x-fastest ordering in G-space)
++#if defined(__MPI)
+         CALL env_fft_type_init(this%dfft, smap, 'rho', .TRUE., .TRUE., comm, at, bg, &
+                                gcutm, nyfft=1, nmany=1)
++#else
++        CALL env_fft_type_init(this%dfft, smap, 'rho', .TRUE., .FALSE., comm, at, bg, &
++                               gcutm, nyfft=1, nmany=1)
++#endif
+         !
+         this%dfft%rho_clock_label = 'fft'
+         !
+@@ -1129,7 +1136,9 @@ CONTAINS
+                 !
+                 IF (.NOT. global_sort) THEN
+                     !
+-                    IF (env_fft_stick_index(dfftp, i, j) == 0) CYCLE jloop
++                    ! a serial descriptor holds every stick (its stick index only marks
++                    ! the sticks of the wavefunction sphere)
++                    IF (dfftp%lpara .AND. env_fft_stick_index(dfftp, i, j) == 0) CYCLE jloop
+                     !
+                     is_local = .TRUE.
+                 ELSE

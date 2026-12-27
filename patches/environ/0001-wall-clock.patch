@@ -1,0 +1,22 @@
+diff --git a/UtilXlib/cptimer.c b/UtilXlib/cptimer.c
+index a45dc7e..1bac46f 100644
+--- a/UtilXlib/cptimer.c
++++ b/UtilXlib/cptimer.c
+@@ -17,7 +17,7 @@
+ 
+ #if defined(_WIN32)
+ 
+-int qe_gettimeofday(struct timeval * tp, struct timezone * tzp)
++static int qe_gettimeofday(struct timeval * tp, void * tzp)
+ {
+     // Note: some broken versions only have 8 trailing zero's, the correct epoch has 9 trailing zero's
+     // This magic number is the number of 100 nanosecond intervals since January 1, 1601 (UTC)
+@@ -51,7 +51,7 @@ double env_cclock()
+     struct timeval tmp;
+     double sec;
+ #if defined(_WIN32)
+-	qe_gettimeofday( &tmp, (struct timezone *)0 );
++	qe_gettimeofday( &tmp, (void *)0 );
+ #else
+     gettimeofday( &tmp, (struct timezone *)0 );
+ #endif

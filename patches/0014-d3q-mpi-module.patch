@@ -1,0 +1,17 @@
+diff --git a/external/d3q/thermal2/mpi_thermal.f90 b/external/d3q/thermal2/mpi_thermal.f90
+index a70d3f9..e89e77c 100644
+--- a/external/d3q/thermal2/mpi_thermal.f90
++++ b/external/d3q/thermal2/mpi_thermal.f90
+@@ -18,8 +18,12 @@ MODULE mpi_thermal
+   USE functions,        ONLY : default_if_not_present
+   !USE timers, ONLY : t_mpicom
+ #ifdef __MPI
++#ifdef __MPI_MODULE
++  USE mpi
++#else
+   include "mpif.h"
+ #endif
++#endif
+ #define __MPI_THERMAL
+ #include "mpi_thermal.h"
+ 

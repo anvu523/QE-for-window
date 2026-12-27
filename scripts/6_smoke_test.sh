@@ -32,6 +32,10 @@ missing=$(/ucrt64/bin/objdump -p "$BIN"/*.exe "$BIN"/*.dll | awk '/DLL Name:/{pr
   done)
 [ -z "$missing" ] && echo "ok    no DLL missing for $(ls "$BIN"/*.exe | wc -l) programs" ||
   { echo "FAIL  DLLs not in the package: $missing"; fail=1; }
+#    and the descriptions of the input files are there
+[ -s "$BIN/../Doc/INPUT_PW.html" ] && [ -s "$BIN/../Doc/INPUT_PH.txt" ] &&
+  echo "ok    Doc: $(ls "$BIN"/../Doc/INPUT_*.html | wc -l) input descriptions" ||
+  { echo "FAIL  no input descriptions in $BIN/../Doc"; fail=1; }
 
 # 1. scf: Linux reference value of QE's test-suite (pw_scf/scf.in, same k-points)
 $RUN_PW -in si2.in > scf.out 2> scf.err; echo "      exit code $?"
@@ -40,7 +44,7 @@ check "scf energy (Ry)" "$(energy scf.out)" -15.79449593 5e-6
 
 # 2. files in the scratch folder; the pseudopotential must be an exact copy
 S=tmp/si2.save
-for f in data-file-schema.xml charge-density.dat wfc1.dat; do
+for f in data-file-schema.xml charge-density.hdf5 wfc1.hdf5; do
   [ -s "$S/$f" ] && echo "ok    $S/$f" || { echo "FAIL  missing $S/$f"; fail=1; }
 done
 cmp -s Si.pz-vbc.UPF "$S/Si.pz-vbc.UPF" && echo "ok    pseudopotential copied byte for byte" ||
@@ -59,7 +63,41 @@ grep -q 'JOB DONE' ph.out || { echo "FAIL  ph.x did not finish"; tail -n 8 ph.ou
 # optical phonon of silicon, 15.5 THz in experiment; 15.76 with this small basis
 check "ph.x optical mode (THz)" "$(awk '/freq .*\[THz\]/{f=$5} END{print f}' ph.out)" 15.76 0.2
 
-# 4. i-PI socket interface, against a normal run. No symmetry in both, because
+# 4. a plugin on the same data: the wavefunctions in QMCPACK's HDF5 format
+printf " &inputpp\n  prefix = 'si2', outdir = './tmp/', write_psir = .false.\n /\n" > p2q.in
+${RUN_PW/pw.x.exe/pw2qmcpack.x.exe} -in p2q.in > p2q.out 2> p2q.err
+[ -s tmp/si2.pwscf.h5 ] && echo "ok    pw2qmcpack.x wrote tmp/si2.pwscf.h5" ||
+  { echo "FAIL  pw2qmcpack.x"; tail -n 8 p2q.out; cat p2q.err; fail=1; }
+
+#    MPI variant: the scf again with the subspace diagonalization shared by
+#    2 x 2 processes, which is where ELPA does the work
+if [ "$QE_VARIANT" = mpi ]; then
+  sed -e "s/'si2'/'si2e'/" si2.in > si2e.in
+  mpiexec -n 4 "$BIN/pw.x.exe" -ndiag 4 -in si2e.in > elpa.out 2> elpa.err
+  grep -q 'ELPA distributed-memory algorithm' elpa.out && echo "ok    pw.x -ndiag 4 uses ELPA" ||
+    { echo "FAIL  pw.x -ndiag 4 does not use ELPA"; grep -A 3 'Subspace diagonalization' elpa.out; cat elpa.err; fail=1; }
+  check "scf energy with ELPA (Ry)" "$(energy elpa.out)" "$(energy scf.out)" 1e-7
+fi
+
+# 5. Environ: a molecule (acetamide) in implicit water, against the reference
+#    of Environ's test pw_water (needs the Environ source tree for the input)
+E=$ENVIRON_SRC/tests/pw_water
+if [ -f "$E/neutral.in" ]; then
+  mkdir environ; cd environ || exit 1
+  cp "$E/neutral.in" .; cp "$E/water-neutral-sccs-default.in" environ.in
+  for f in $(awk 'tolower($3) ~ /\.upf$/ {print $3}' neutral.in); do
+    if [ -s "$TESTS/pseudo/$f" ]; then cp "$TESTS/pseudo/$f" .; else curl -sSfLO "$PSEUDO_URL/$f"; fi
+  done
+  ESPRESSO_PSEUDO=$(cygpath -m "$PWD") $RUN_PW --environ -in neutral.in > environ.out 2> environ.err
+  grep -q 'JOB DONE' environ.out || { echo "FAIL  pw.x --environ did not finish"; tail -n 8 environ.out; cat environ.err; fail=1; }
+  check "Environ, molecule in water (Ry)" "$(energy environ.out)" \
+    "$(energy "$E/benchmark.out.GIT.inp=neutral.in.args=water-neutral-sccs-default.in")" 5e-5
+  cd ..
+else
+  echo "      Environ run skipped: no $E"
+fi
+
+# 6. i-PI socket interface, against a normal run. No symmetry in both, because
 #    the second geometry sent through the socket has none
 sed -e "s/ecutwfc = 12.0/ecutwfc = 12.0, nosym = .true./; s/'si2'/'si2n'/" si2.in > si2n.in
 "$BIN/pw.x.exe" -in si2n.in > si2n.out 2> si2n.err

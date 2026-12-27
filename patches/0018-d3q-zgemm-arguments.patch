@@ -1,0 +1,35 @@
+diff --git a/external/d3q/thermal2/fc3_interp.f90 b/external/d3q/thermal2/fc3_interp.f90
+index 0235d9c..a20fa7a 100644
+--- a/external/d3q/thermal2/fc3_interp.f90
++++ b/external/d3q/thermal2/fc3_interp.f90
+@@ -1525,6 +1525,8 @@ CONTAINS
+       COMPLEX(DP), ALLOCATABLE :: tmp(:,:,:)
+       INTEGER :: i, k, nat32
+       COMPLEX(DP) :: u3c(nat3, nat3)
++      ! the scale factors of ZGEMM are complex numbers
++      COMPLEX(DP), PARAMETER :: zone = (1.0_DP, 0.0_DP), zzero = (0.0_DP, 0.0_DP)
+    
+       ! Allocate temporary arrays
+       ALLOCATE(tmp(nat3, nat3, nat3))
+@@ -1539,10 +1541,10 @@ CONTAINS
+    
+       u3c = CONJG(u3)
+       ! Step 1: tmp(a,b,k) = d3in(a,b,c) * CONJG(u3(c,k))
+-      CALL ZGEMM('N', 'N', nat32, nat3, nat3, 1.0_DP, d3in, nat32, u3c, nat3, 0.0_DP, tmp, nat32)
++      CALL ZGEMM('N', 'N', nat32, nat3, nat3, zone, d3in, nat32, u3c, nat3, zzero, tmp, nat32)
+    
+       ! ! Step 2: tmp2(i,b,k) = TRANSCONJ(u(a,i)) * tmp(a,b,k)
+-      CALL ZGEMM('C', 'N', nat3, nat32, nat3, 1.0_DP, u1, nat3, tmp, nat3, 0.0_DP, d3in, nat3)
++      CALL ZGEMM('C', 'N', nat3, nat32, nat3, zone, u1, nat3, tmp, nat3, zzero, d3in, nat3)
+    
+       ! Step 3: tmp(b,i,k) = RESHAPE(tmp2(i,b,k))
+       do k = 1, nat3
+@@ -1550,7 +1552,7 @@ CONTAINS
+       enddo
+    
+       ! Step 3: d3in(i,j,k) = TRANSCONJ(u2(b,j)) * tmp(b,i,k)
+-      CALL ZGEMM('C', 'N', nat3, nat32, nat3, 1.0_DP, u2, nat3, tmp, nat3, 0.0_DP, d3in, nat3)
++      CALL ZGEMM('C', 'N', nat3, nat32, nat3, zone, u2, nat3, tmp, nat3, zzero, d3in, nat3)
+    
+       do k = 1, nat3
+          d3in(:, :, k) = TRANSPOSE(d3in(:, :, k))

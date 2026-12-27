@@ -16,24 +16,29 @@ bad=0
       if ($0 !~ /^#/ && ($1 == variant || $1 == "all")) known[$2] = 1
       next
     }
-    FNR == 1 { if (dir != "") finish(); dir = FILENAME; sub(/\.log$/, "", dir); done = 0; nf = 0 }
+    FNR == 1 {
+      if (dir != "") finish(); dir = FILENAME; sub(/\.log$/, "", dir); done = 0; nf = 0
+      g = (dir == "plugins" ? 3 : (dir ~ /^environ-/ ? 2 : 1))   # which set of tests
+    }
     /: \*\*FAILED\*\*\.$/ { name = $0; sub(/: \*\*FAILED\*\*\.$/, "", name); failed[++nf] = name }
     /^All done\./ {
       done = 1
       n = split($0, w, " ")
       for (i = 1; i <= n; i++) if (w[i] == "out" && w[i+1] == "of") { p = w[i-1]; t = w[i+2] }
-      passed += p; total += t
+      passed[g] += p; total[g] += t
       if (p != t) printf "%s: %d of %d passed\n", dir, p, t
     }
     function finish(   i) {
       if (!done) { printf "%s: DID NOT FINISH\nBAD\n", dir; return }
       for (i = 1; i <= nf; i++)
-        if (failed[i] in known) { printf "  known deviation: %s\n", failed[i]; nknown++ }
+        if (failed[i] in known) { printf "  known deviation: %s\n", failed[i]; nknown[g]++ }
         else printf "  FAILED: %s\nBAD\n", failed[i]
     }
     END {
       if (dir != "") finish()
-      printf "test-suite (%s): %d of %d tests passed, %d known deviations\n", variant, passed, total, nknown
+      title[1] = "test-suite"; title[2] = "Environ test-suite"; title[3] = "plugin checks"
+      for (g = 1; g <= 3; g++) if (total[g] > 0)
+        printf "%s (%s): %d of %d tests passed, %d known deviations\n", title[g], variant, passed[g], total[g], nknown[g]
     }' "$REPO/tests/known_deviations.txt"
 } > "$out.tmp"
 grep -qx BAD "$out.tmp" && bad=1
