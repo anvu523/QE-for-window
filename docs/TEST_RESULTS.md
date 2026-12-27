@@ -247,15 +247,15 @@ In QE 7.6:
   errors only, and when the coefficient of its quadratic term comes out as
   exactly 0, the step is infinite. The energies become NaN, and `cp.x` ends
   with a segmentation fault while it writes the restart file: FoX, the XML
-  library, cannot write a NaN. This happened in 1 of 82 runs of
-  `cp_sio2 - sio2-us-lda-cg.in` with 2 MPI processes on the development
-  machine; the three energies that this run printed give the coefficient 0.
-  (It was looked for because the same test stopped before "JOB DONE" in the
-  first run of this build on GitHub Actions.) A run in which the coefficient
-  is set to 0 on purpose stops in the same way without the patch and ends
-  normally with it, and with the patch none of 120 more runs printed a NaN.
-  The routine is the same in the development version of QE (27 December
-  2026).
+  library, cannot write a NaN. This happened to
+  `cp_sio2 - sio2-us-lda-cg.in` with 2 MPI processes in the first run of this
+  build on GitHub Actions and in 1 of 82 runs on the development machine. In
+  both, the three energies that the run printed give the coefficient 0, and
+  the output ends with "Infinity" for the step, NaN and the segmentation
+  fault. A run in which the coefficient is set to 0 on purpose stops in the
+  same way without the patch and ends normally with it, and with the patch
+  none of 120 more runs printed a NaN. The routine is the same in the
+  development version of QE (27 December 2026).
 - QE built with FoX: the reader of `data-file-schema.xml` stores the `l`
   values of the projectors of a pseudopotential in an array that was never
   allocated, so `ph.x`, `pw.x` in an nscf run and every other program that
